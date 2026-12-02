@@ -197,7 +197,7 @@ function alternatives(){
  return altPromise??=(fetch("data/chart-alternatives.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{altPromise=null;throw err;}));
 }
 function vixHistory(){
- return vixPromise??=(fetch("data/vix-history.json?v=20261201vix45").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{vixPromise=null;throw err;}));
+ return vixPromise??=(fetch("data/vix-history.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{vixPromise=null;throw err;}));
 }
 function showAlternative(id,controls,out,foot){
  const metal=["gold","silver","copper"].includes(id),coin=coins[id],official=issuer[id],alt=native[id],kr=id==="kr3y"||id==="kr10y";

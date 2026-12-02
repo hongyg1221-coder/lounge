@@ -540,13 +540,14 @@ async function updateMarketFlow() {
   let changed = 0;
   console.log('\n[5] 시장 흐름 이어보기 (market-flow)');
 
-  // VIX
+  // VIX (market-flow.json + vix-history.json 각각 별도 체크)
   {
     const item = flow.vix;
     const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
     process.stdout.write('  vix              ... ');
     try {
       const rows = await fetchYahoo('^VIX', '15d');
+      // market-flow.json 업데이트
       const newRows = rows.filter(r => r.date > lastDate);
       if (newRows.length) {
         newRows.forEach(r => item.push([r.date, round4(r.c)]));
@@ -554,6 +555,19 @@ async function updateMarketFlow() {
         console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
         changed++;
       } else { console.log('최신'); }
+      // vix-history.json 별도 체크 (lastDate와 무관하게 항상)
+      const vixFile = path.join(DATA, 'vix-history.json');
+      if (fs.existsSync(vixFile)) {
+        const vh = JSON.parse(fs.readFileSync(vixFile, 'utf8'));
+        const vhLast = vh.data?.at(-1)?.[0] ?? '2000-01-01';
+        const vhNew = rows.filter(r => r.date > vhLast);
+        if (vhNew.length) {
+          vhNew.forEach(r => vh.data.push([r.date, round4(r.c)]));
+          if (!isDry) fs.writeFileSync(vixFile, JSON.stringify(vh));
+          console.log(`    vix-history: +${vhNew.length}행 (최신: ${vhNew.at(-1).date})`);
+          if (!newRows.length) changed++;
+        }
+      }
     } catch (e) { console.log(`✗ ${e.message}`); }
     await sleep(400);
   }
@@ -655,7 +669,7 @@ if (usOnly || doAll) totalChanged += await updateTerminalData();
 if (usOnly || doAll) totalChanged += await updateMarketFlow();
 
 if (totalChanged > 0 && !isDry) {
-  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json', 'market-flow.json']);
+  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json', 'market-flow.json', 'vix-history.json']);
   console.log('\napp.js 캐시버전 갱신 완료');
 }
 
