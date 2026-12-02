@@ -425,6 +425,11 @@ async function updateChartAlternatives() {
     { key: 'wti_spot', sym: 'CL=F' },
     { key: 'brent_spot', sym: 'BZ=F' },
     { key: 'dxy', sym: 'DX-Y.NYB' },
+    { key: 'kospi',  sym: '^KS11' },
+    { key: 'kosdaq', sym: '^KQ11' },
+    { key: 'dji',    sym: '^DJI' },
+    { key: 'spx',    sym: '^GSPC' },
+    { key: 'ixic',   sym: '^IXIC' },
   ];
   const monthlyTargets = [
     { key: 'gold', sym: 'GC=F' },
