@@ -25,6 +25,7 @@ on:
           - market-us
           - market-kr
           - market-all
+          - debug
       limit:
         description: 'batch 모드 최대 처리 수 (기본 20)'
         required: false
@@ -89,6 +90,12 @@ jobs:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/update-articles.mjs
+
+      - name: 디버그 (fetch 구조 확인)
+        if: env.RUN_MODE == 'debug'
+        env:
+          NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
+        run: node scripts/debug-fetch.mjs
 
       - name: 배치 업데이트 (미완 요약 채우기)
         if: env.RUN_MODE == 'batch'
