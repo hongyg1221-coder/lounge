@@ -235,6 +235,7 @@ function marketFlow(){
  for(const [id,name,note,links] of copy){
   const card=h("article","","morning-asset-card terminal-flow-card"),value=h("strong","","morning-number"),plot=h("div","","terminal-flow-plot"),foot=h("div","","morning-card-links");
   card.dataset.flow=id;slots[id]={plot,value};
+  if(toolkit.capable(id)){card.classList.add("morning-asset-clickable");card.setAttribute("role","button");card.setAttribute("tabindex","0");card.onclick=()=>toolkit.show(id,name);card.onkeydown=e=>{if(e.key==="Enter"||e.key===" ")toolkit.show(id,name);};}
   card.append(h("h4",name,"morning-inline-title"),value,plot,h("p",note,"morning-meta"));
   for(const [label,url] of links){const a=h("a",label);a.href=url;a.target="_blank";a.rel="noopener noreferrer";foot.append(a);}
   card.append(foot);root.append(card);
