@@ -178,6 +178,7 @@ try{
   modeCandles.setAttribute("aria-pressed",String(display==="candles"));modeChange.setAttribute("aria-pressed",String(display==="change"));modeHistory.setAttribute("aria-pressed",String(display==="history"));modeBars.setAttribute("aria-pressed",String(display==="bars"));periodControls.hidden=display==="change";periodControls.classList.toggle("morning-candles-mode",display==="candles");
   status.textContent=display==="candles"?"확인된 시가·고가·저가·종가만 카드에서 직접 그립니다. 일봉을 확보하지 못한 자산은 꺾은선 또는 원본 링크를 표시합니다.":display==="change"?"1D·1W·MTD·3M·YTD 등락을 같은 기간 기준으로 비교합니다.":display==="bars"?"날짜별 등락입니다. 기간별 누적 등락과 달리 바로 앞 관측치와 비교합니다.":"일별 종가·관측치가 기본입니다. 실제 이력과 기간별 비교값은 섞지 않습니다.";
   for(const c of chartCards){
+   c._srcLink?.remove();c._srcLink=null;
    const refId=c.id==="wti"?"wti_spot":c.id==="brent"?"brent_spot":null;
    const ref=refId&&altData?.[refId];
    const set=c.id==="vix"?vixData:historyData?.[c.id]??altData?.[c.id]??ref;
@@ -197,7 +198,7 @@ try{
    if(display==="candles"&&assetSettings.interval==="1D"&&ohlcData?.[c.id]?.rows?.length){
     c.maUI.update(0,"");
     const meta=ohlcData[c.id];
-    const candleBox=toolkit.nativeCandles(meta,c.name);if(candleBox._src)c.maUI.status.after(candleBox._src);c.canvas.replaceChildren(candleBox);continue;
+    const candleBox=toolkit.nativeCandles(meta,c.name);if(candleBox._src){c.maUI.status.after(candleBox._src);c._srcLink=candleBox._src;}c.canvas.replaceChildren(candleBox);continue;
    }
    c.maUI.update(display==="bars"||display==="change"?0:count,pending&&count<2?"이력을 불러오는 중입니다.":"");
    if(display==="change"){
