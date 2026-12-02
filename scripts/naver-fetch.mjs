@@ -124,7 +124,12 @@ function extractFromHtml(html, articleId) {
   // SmartEditor 2: se-text-paragraph는 <p> 태그에 있음
   const seTextRegex = /<p[^>]+class="[^"]*se-text-paragraph[^"]*"[^>]*>([\s\S]*?)<\/p>/g;
   const pRegex = /<p[^>]*>([\s\S]*?)<\/p>/g;
-  const tagStrip = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).trim();
+  const tagStrip = s => s
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#x27;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).trim();
 
   const paragraphs = [];
   let m;
