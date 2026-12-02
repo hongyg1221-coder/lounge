@@ -13,19 +13,37 @@ function cookieHeader() {
   return c;
 }
 
-/** 채널의 최신 글 목록 조회 (로그인 불필요) */
+/** 채널의 최신 글 목록 조회 (채널 페이지 HTML 스크래핑) */
 export async function fetchChannelList(size = 30) {
-  const url = `${BASE}/api/channel/${CHANNEL}/contents/list?page=1&size=${size}&sortType=PUBLISH_DATE`;
+  const url = `${BASE}/${CHANNEL}`;
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      'Referer': `${BASE}/${CHANNEL}`,
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept': 'text/html,application/xhtml+xml',
+      'Accept-Language': 'ko-KR,ko;q=0.9',
     },
   });
   if (!res.ok) throw new Error(`채널 목록 조회 실패: ${res.status}`);
-  const json = await res.json();
-  // API 응답 구조: { result: { contentList: [...] } } 또는 { contents: [...] }
-  return json?.result?.contentList ?? json?.contents ?? json?.data ?? [];
+  const html = await res.text();
+
+  // JSON-LD ItemList에서 ID + title 추출 (우선)
+  const titleById = {};
+  const jsonLdRe = /"url"\s*:\s*"[^"]*contents\/([a-z0-9]{15,})"[^}]*"name"\s*:\s*"([^"]+)"/g;
+  const jsonLdRe2 = /"name"\s*:\s*"([^"]+)"[^}]*"url"\s*:\s*"[^"]*contents\/([a-z0-9]{15,})"/g;
+  let m;
+  while ((m = jsonLdRe.exec(html)) !== null) titleById[m[1]] = m[2].trim();
+  while ((m = jsonLdRe2.exec(html)) !== null) if (!titleById[m[2]]) titleById[m[2]] = m[1].trim();
+
+  // contents/{id} 패턴에서 모든 ID 수집 (순서 보존)
+  const idSet = new Set();
+  const idRe = /contents\/([a-z0-9]{15,})/g;
+  while ((m = idRe.exec(html)) !== null) idSet.add(m[1]);
+
+  const ids = [...idSet].slice(0, size);
+  if (!ids.length) throw new Error('채널 목록 조회 실패: 아이디를 찾을 수 없음');
+
+  // 호출자가 기대하는 형식: [{contentId, title, publishDatetime}]
+  return ids.map(id => ({ contentId: id, title: titleById[id] ?? '' }));
 }
 
 /** 개별 글 본문 조회 (로그인 필요) */
@@ -160,5 +178,11 @@ function extractFromHtml(html, articleId) {
 
   const isVideo = html.includes('type="VIDEO"') || html.includes('"contentType":"VIDEO"');
 
-  return { id: articleId, title: '', bodyText: bodyText.trim(), bodyStatus, isVideo };
+  // <title> 태그에서 제목 추출
+  const titleMatch = html.match(/<title>([^<]+)<\/title>/);
+  const pageTitle = titleMatch
+    ? titleMatch[1].replace(/\s*[-|]\s*네이버.*$/i, '').replace(/\s*[-|]\s*NAVER.*$/i, '').trim()
+    : '';
+
+  return { id: articleId, title: pageTitle, bodyText: bodyText.trim(), bodyStatus, isVideo };
 }
