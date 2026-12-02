@@ -219,6 +219,80 @@ async function updateInventory() {
     if (spread.length > 60) assets[8][6] = spread.slice(-60);
   }
 
+  // snapshots 갱신 (DXY, WTI, 브렌트, 금, 은, 구리, BTC, ETH, VIX)
+  {
+    const snapTargets = [
+      { key: 'dxy',    sym: 'DX-Y.NYB', isAbs: false },
+      { key: 'wti',    sym: 'CL=F',     isAbs: false },
+      { key: 'brent',  sym: 'BZ=F',     isAbs: false },
+      { key: 'gold',   sym: 'GC=F',     isAbs: false },
+      { key: 'silver', sym: 'SI=F',     isAbs: false },
+      { key: 'copper', sym: 'HG=F',     isAbs: false },
+      { key: 'btc',    sym: 'BTC-USD',  isAbs: false },
+      { key: 'eth',    sym: 'ETH-USD',  isAbs: false },
+      { key: 'vix',    sym: '^VIX',     isAbs: true  },
+    ];
+    console.log('  [snapshots]');
+    // 기준일 계산 헬퍼
+    function baseClose(rows, targetDate) {
+      return rows.filter(r => r.date <= targetDate).at(-1)?.c;
+    }
+    const now = new Date();
+    const yyyy = now.getUTCFullYear();
+    const mm = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const mtdBase = `${yyyy}-${mm}-01`; // 이번 달 1일 → 그 이전 마지막 거래일이 직전 월말
+    const ytdBase = `${yyyy}-01-01`;    // 올해 1월 1일 → 그 이전 마지막 거래일이 전년 말
+    const ago7 = new Date(now); ago7.setUTCDate(ago7.getUTCDate() - 7);
+    const ago90 = new Date(now); ago90.setUTCDate(ago90.getUTCDate() - 90);
+    const ago7Str  = ago7.toISOString().slice(0, 10);
+    const ago90Str = ago90.toISOString().slice(0, 10);
+
+    for (const { key, sym, isAbs } of snapTargets) {
+      process.stdout.write(`    ${key.padEnd(8)} ... `);
+      try {
+        const rows = await fetchYahoo(sym, '1y');
+        if (rows.length < 2) { console.log('데이터 부족'); continue; }
+        const latest = rows.at(-1);
+        const latestDate = latest.date;
+        const latestClose = latest.c;
+        const snap = inv.snapshots?.[key];
+        const snapDate = snap?.date ?? '01/01';
+        const [sm, sd] = snapDate.split('/');
+        const snapFullDate = `${yyyy}-${sm.padStart(2,'0')}-${sd.padStart(2,'0')}`;
+        if (latestDate <= snapFullDate) { console.log('최신'); continue; }
+
+        const prev1d  = rows.at(-2)?.c;
+        const prev1w  = baseClose(rows, ago7Str);
+        const prevMtd = baseClose(rows, new Date(new Date(mtdBase) - 86400000).toISOString().slice(0,10));
+        const prev3m  = baseClose(rows, ago90Str);
+        const prevYtd = baseClose(rows, new Date(new Date(ytdBase) - 86400000).toISOString().slice(0,10));
+
+        function fmt(base) {
+          if (base == null) return 'N/A';
+          if (isAbs) {
+            const d = round4(latestClose - base);
+            return (d >= 0 ? `+${d.toFixed(2)}` : `−${Math.abs(d).toFixed(2)}`) + 'pt';
+          }
+          const pct = round4((latestClose / base - 1) * 100);
+          return (pct >= 0 ? `+${pct.toFixed(2)}` : `−${Math.abs(pct).toFixed(2)}`) + '%';
+        }
+
+        const mmdd = latestDate.slice(5).replace('-', '/').replace(/^0/, '');
+        if (!inv.snapshots) inv.snapshots = {};
+        inv.snapshots[key] = {
+          ...snap,
+          date: mmdd,
+          val: round4(latestClose),
+          move: [fmt(prev1d), fmt(prev1w), fmt(prevMtd), fmt(prev3m), fmt(prevYtd)],
+          source: `Yahoo Finance · ${latestDate}`,
+        };
+        console.log(`갱신 (${latestDate}, ${round4(latestClose)})`);
+        changed++;
+      } catch (e) { console.log(`✗ ${e.message}`); }
+      await sleep(500);
+    }
+  }
+
   if (!isDry && changed > 0) {
     fs.writeFileSync(invFile, JSON.stringify(inv));
     console.log(`morning-inventory.json 저장 (${changed}개 항목 갱신)`);

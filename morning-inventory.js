@@ -3,7 +3,7 @@
 "use strict";
 const toolkit=window.LoungeMarket;
 let sharedInventory;
-const readInventory=()=>sharedInventory||(sharedInventory=fetch("data/morning-inventory.json?v=20261202c").then(r=>{if(!r.ok)throw Error();return r.json();}));
+const readInventory=()=>sharedInventory||(sharedInventory=fetch("data/morning-inventory.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}));
 async function renderInventory(root,isOverview=false){
 if(!root||root.dataset.rendered)return;root.dataset.rendered="true";
 const uid=id=>isOverview?"overview-"+id:id;
