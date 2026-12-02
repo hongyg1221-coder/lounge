@@ -1,6 +1,6 @@
 (async()=>{
 const $=id=>document.getElementById(id);
-const files=['data/articles-13.json?v=20261201b',...Array.from({length:12},(_,i)=>`data/articles-${String(i+1).padStart(2,'0')}.json`)];
+const files=['data/articles-13.json?v=20261202b',...Array.from({length:12},(_,i)=>`data/articles-${String(i+1).padStart(2,'0')}.json`)];
 $('resultCount').textContent='콘텐츠를 불러오고 있습니다…';
 const [data,config,answers]=await Promise.all([Promise.all(files.map(async file=>{const r=await fetch(file);if(!r.ok)throw new Error('콘텐츠를 불러오지 못했습니다.');return r.json()})).then(chunks=>chunks.flat()),fetch('config.json').then(r=>{if(!r.ok)throw new Error('분류를 불러오지 못했습니다.');return r.json()}),fetch('answers.json').then(r=>r.ok?r.json():[]).catch(()=>[])]);
 window.loungeMarket?.setArticles(data);
