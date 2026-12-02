@@ -83,7 +83,7 @@ function settings(kind,changed=null){
  if(!isEcon){wrap.append(options(changed?"관측 간격":"봉 간격",[["1D",changed?"일간":"일봉"],["1W",changed?"주간":"주봉"],["1M",changed?"월간":"월봉"]],prefs.interval,k=>{prefs.interval=k;changed?.({period:prefs[kind],interval:prefs.interval});}));if(!changed)wrap.append(maButtons("상세 차트 기본값",{selected:prefs.ma,onChange:k=>{prefs.ma=k;}}).node);}
  return wrap;
 }
-function history(){return payload||(payload=fetch("data/econ-history.json?v=20261201").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{payload=null;throw e;}));}
+function history(){return payload||(payload=fetch("data/econ-history.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{payload=null;throw e;}));}
 function init(){
  dialog=el("dialog","","market-chart-dialog");dialog.setAttribute("aria-labelledby","marketChartTitle");
  dialog.addEventListener("close",()=>{seq++;dialog.replaceChildren();launch?.focus({preventScroll:true});});
