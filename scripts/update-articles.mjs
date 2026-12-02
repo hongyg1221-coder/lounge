@@ -140,12 +140,16 @@ async function fillSummaries() {
 
       let result;
       if (useAI) {
-        result = await aiSummarize(article.title, fetched.bodyText, article.kind);
+        try {
+          result = await aiSummarize(article.title, fetched.bodyText, article.kind);
+        } catch (aiErr) {
+          console.log(`\n  ⚠ AI 실패(${aiErr.message.slice(0,60)}) → extractive 전환`);
+          result = extractiveSummarize(article.title, fetched.bodyText, article.stocks, article.keywords);
+          if (!result) result = videoSummary();
+        }
       } else {
         result = extractiveSummarize(article.title, fetched.bodyText, article.stocks, article.keywords);
-        if (!result) {
-          result = videoSummary();
-        }
+        if (!result) result = videoSummary();
       }
 
       Object.assign(article, result);
