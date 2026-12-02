@@ -95,6 +95,7 @@ jobs:
         if: env.RUN_MODE == 'debug'
         env:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/debug-fetch.mjs
 
       - name: 배치 업데이트 (미완 요약 채우기)
