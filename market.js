@@ -69,8 +69,42 @@ function row(d,label){
  const link=text('a','네프콘에서 전문 보기');link.href=d.url;link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label',title+' 네프콘에서 전문 보기');
  box.append(link);return box;
 }
+function renderMorningOverview(d){
+ const article=$('morningBriefDynamic');
+ if(!article)return;
+ const mb=d.morningBrief;
+ if(!mb)return;
+ const frag=document.createDocumentFragment();
+ const h3=text('h3','오늘의 핵심 메시지');h3.id='morningDailyTitle';frag.append(h3);
+ const hl=document.createElement('p');hl.className='morning-brief-headline';
+ const strong=document.createElement('strong');strong.textContent=mb.headline;hl.append(strong);frag.append(hl);
+ if(mb.lead){const lead=text('p',mb.lead);lead.className='morning-brief-lead';frag.append(lead);}
+ if(mb.points&&mb.points.length){
+  const ul=document.createElement('ul');ul.className='morning-brief-points';
+  mb.points.forEach(p=>{
+   const li=document.createElement('li');
+   li.append(text('h4',p.title),text('p',p.body));
+   ul.append(li);
+  });
+  frag.append(ul);
+ }
+ const src=document.createElement('p');src.className='morning-brief-source';
+ const kindLabel=d.kind.includes('나잇효')?'나잇효':'모닝효';
+ src.innerHTML=`네프콘 ${d.date.replaceAll('-','.')} ${kindLabel} 공개 소개를 바탕으로 라운지에서 정리했습니다. 전문은 원문에서 확인하세요. <a href="${d.url}" target="_blank" rel="noopener noreferrer">네프콘에서 ${kindLabel} 보기</a>`;
+ frag.append(src);
+ article.setAttribute('aria-labelledby','morningDailyTitle');
+ article.replaceChildren(frag);
+ // 헤더 날짜·종류도 업데이트
+ const heading=document.querySelector('.morning-overview-heading h2');
+ const timeEl=document.querySelector('.morning-overview-heading time');
+ if(heading)heading.textContent=kindLabel+' 시황';
+ if(timeEl){timeEl.textContent=d.date.replaceAll('-','.')+' 발행';timeEl.dateTime=d.date;}
+}
 window.loungeMarket={getBrief,setArticles(input){
  const rows=input.filter(d=>/^https:\/\/contents\.premium\.naver\.com\/hsacademy\/hsacademy1\/contents\/[a-z0-9]+$/i.test(d.url)&&/^(모닝효|나잇효)/.test(d.kind));
+ // Overview 패널: 최신 morningBrief 렌더링
+ const latestWithBrief=rows.find(d=>d.morningBrief&&d.morningBrief.headline);
+ if(latestWithBrief)renderMorningOverview(latestWithBrief);
  for(const [i,name] of ['Macro','Stocks'].entries()){
   const target=$('marketRows'+name);
   const chosen=rows.filter(d=>Object.hasOwn(topics[i],d.id)||relevant[i].test(d.title)).slice(0,6);

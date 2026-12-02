@@ -81,27 +81,48 @@ export async function aiSummarize(title, bodyText, kind) {
     ? '아침 시황 브리핑 (모닝효): 전날 미국/유럽 시장 결과, 오늘 국내 시장 전망, 핵심 이슈'
     : '투자전략/시황 분석 글';
 
+  const briefField = (isMorning || isNight) ? `,
+  "morningBrief": {
+    "headline": "오늘 방송 핵심을 담은 한 줄. 쉼표로 두 이슈를 묶거나 주어+서술로. 20~50자.",
+    "lead": "오늘 방송이 짚은 주요 이슈 2~3개를 한 단락에. '다음은 각 이슈에서 확인할 포인트입니다' 같은 안내문으로 마무리. 70~130자.",
+    "points": [
+      {
+        "title": "이슈 1: 핵심 확인 포인트를 명사형으로 (20~40자)",
+        "body": "왜 중요한지 + 다음에 무엇을 봐야 하는지. 구체적 수치·이름 포함. 70~150자."
+      },
+      {
+        "title": "이슈 2: 핵심 확인 포인트",
+        "body": "상세 설명"
+      },
+      {
+        "title": "이슈 3 — 없으면 생략",
+        "body": "상세 설명"
+      }
+    ]
+  }` : '';
+
   const prompt = `다음은 HS아카데미 네프콘의 ${contextHint}입니다.
 
 제목: ${title}
 
 본문:
-${bodyText.slice(0, 3000)}
+${bodyText.slice(0, 4000)}
 
 위 내용을 바탕으로 JSON으로만 응답하세요:
 {
-  "summary": "2문장 이내. 오늘의 핵심 메시지 한 줄 + 가장 중요한 판단/전망 한 줄. 투자 판단에 직접 도움이 되는 내용.",
+  "summary": "오늘의 핵심 한 줄. 추상적 표현 금지, 주어+서술로. 25~55자.",
   "keyPoints": [
-    "핵심 포인트 1 (종목·지표·이벤트 중심, 1문장)",
-    "핵심 포인트 2",
-    "핵심 포인트 3"
-  ]
+    "핵심 판단 1 — 구체적 종목·수치·이벤트 포함 (40~100자)",
+    "핵심 판단 2 (40~100자)",
+    "핵심 판단 3 — 없으면 생략"
+  ]${briefField}
 }
 
 규칙:
-- summary는 50~120자
-- keyPoints는 2~3개, 각 20~80자
-- 추상적 표현 금지, 구체적 수치/이름 포함
+- summary: 짧고 임팩트 있게. '복합적', '다양한' 등 모호한 표현 금지
+- keyPoints: 구체적 종목명·수치 포함, 2~3개
+- morningBrief.lead: 방송 전체 흐름을 2~3문장으로 소개하고 "아래는 각 이슈의 확인 포인트입니다" 등으로 마무리
+- morningBrief.points: 각 이슈별 title은 짧고 명료하게, body는 왜 중요하고 다음에 뭘 봐야 하는지
 - JSON 외 다른 텍스트 없음`;
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${apiKey}`;
@@ -110,7 +131,7 @@ ${bodyText.slice(0, 3000)}
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 400 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 800 },
     }),
   });
 
@@ -124,11 +145,23 @@ ${bodyText.slice(0, 3000)}
 
   try {
     const parsed = JSON.parse(text.replace(/```json\n?|\n?```/g, '').trim());
-    return {
+    const result = {
       summary: String(parsed.summary || '').trim(),
       keyPoints: (parsed.keyPoints || []).map(p => String(p).trim()).filter(Boolean).slice(0, 3),
       summaryMethod: 'public-summary',
     };
+    if (parsed.morningBrief && (isMorning || isNight)) {
+      const mb = parsed.morningBrief;
+      result.morningBrief = {
+        headline: String(mb.headline || '').trim(),
+        lead: String(mb.lead || '').trim(),
+        points: (mb.points || []).map(p => ({
+          title: String(p.title || '').trim(),
+          body: String(p.body || '').trim(),
+        })).filter(p => p.title && p.body).slice(0, 4),
+      };
+    }
+    return result;
   } catch {
     throw new Error(`Gemini 응답 파싱 실패: ${text.slice(0, 200)}`);
   }
