@@ -3,7 +3,7 @@
 "use strict";
 const toolkit=window.LoungeMarket;
 let sharedInventory;
-const readInventory=()=>sharedInventory||(sharedInventory=fetch("data/morning-inventory.json?v=20261202b").then(r=>{if(!r.ok)throw Error();return r.json();}));
+const readInventory=()=>sharedInventory||(sharedInventory=fetch("data/morning-inventory.json?v=20261202c").then(r=>{if(!r.ok)throw Error();return r.json();}));
 async function renderInventory(root,isOverview=false){
 if(!root||root.dataset.rendered)return;root.dataset.rendered="true";
 const uid=id=>isOverview?"overview-"+id:id;
@@ -157,7 +157,7 @@ try{
    const maUI=toolkit.maButtons(name,{selected:assetMA.get(id)||0,externalStatus:true,onChange:k=>{assetMA.set(id,k);refreshAssetCards();}});
    const headline=assetValue(item,snapshot),number=cardHeading(card,sector+" · "+ticker,name,id,headline,null,maUI);
    card.append(canvas);chartCards.push({canvas,id,name,unit,series,snapshot,compare,move,maUI,headline,number,yield:sector==="금리"});
-   footer.append(label("원본 보기",url));card.append(footer);chartGrid.append(card);
+   card.append(footer);chartGrid.append(card);
   }
   refreshAssetCards();if(isOverview)syncChartLimit();
  }
