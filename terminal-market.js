@@ -263,7 +263,7 @@ function marketFlow(){
   plot.replaceChildren(flowGraph(rows,lines,unit,opt),legend);
  }
  const flowIds=["credit","vix","fear","rates","breadth"];
- fetch("data/market-flow.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{for(const id of flowIds)draw(id,data[id]);}).catch(()=>{for(const id of flowIds)draw(id);});
+ fetch("data/market-flow.json?v=20261202b").then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{for(const id of flowIds)draw(id,data[id]);}).catch(()=>{for(const id of flowIds)draw(id);});
  return root;
 }
 $("terminalOverviewHighlights")?.append(...["Macro","Stocks"].map(side=>highlights(side,true)),marketFlow());
