@@ -123,7 +123,7 @@ jobs:
         run: |
           git config user.name "lounge-bot"
           git config user.email "lounge-bot@users.noreply.github.com"
-          git add data/articles-13.json app.js
+          git add data/articles-13.json data/morning-inventory.json data/market-ohlc.json app.js market-charts.js morning-inventory.js
           if git diff --staged --quiet; then
             echo "변경 없음 — 커밋 건너뜀"
           else
