@@ -299,12 +299,13 @@ function show(raw,name){
  const zoom=makeBtn("확대 보기");
  zoom.onclick=()=>{const wide=!dialog.classList.contains("market-chart-expanded");dialog.classList.toggle("market-chart-expanded",wide);zoom.textContent=wide?"원래 크기":"확대 보기";zoom.setAttribute("aria-pressed",String(wide));};
  header.insertBefore(zoom,close);zoom.setAttribute("aria-pressed","false");
- foot.append(isEcon?link("공식 관측치 출처","https://fred.stlouisfed.org/series/"+econ[id]):link("원본 시세 · 새 탭","https://www.tradingview.com/chart/?symbol="+encodeURIComponent(symbol)));
- dialog.append(header,controls,out,foot);if(!dialog.open)dialog.showModal();close.focus();
+ if(isEcon)foot.append(link("공식 관측치 출처","https://fred.stlouisfed.org/series/"+econ[id]));
+ dialog.append(header,controls,out);if(!dialog.open)dialog.showModal();close.focus();
  if(!isEcon){
-  if(!showAlternative(id,controls,out,foot)||!native[id]){out.append(el("p","자체 차트용 일봉 이력이 아직 연결되지 않았습니다. 원본 시세는 링크에서 확인할 수 있어요.","morning-meta"));}
+  showAlternative(id,controls,out,foot);
   if(!foot.children.length||id==="dxy"||coins[id])foot.append(link(id==="dxy"?"DXY 원본 캔들 보기":"원본 캔들 · 새 탭","https://www.tradingview.com/chart/?symbol="+encodeURIComponent(symbol)));
-  const panel=el("div","","native-candle-modal");out.before(panel);candleHistory().then(v=>{if(panel.isConnected&&v[id]?.rows?.length)panel.append(el("p","확보된 일봉 · 아래 꺾은선은 별도 종가 이력","morning-meta"),nativeCandles(v[id],name));}).catch(()=>{});
+  controls.append(foot);
+  const panel=el("div","","native-candle-modal");out.before(panel);candleHistory().then(v=>{if(panel.isConnected&&v[id]?.rows?.length)panel.append(nativeCandles(v[id],name));}).catch(()=>{});
   return;
  }
  let period=prefs.econ,ma=prefs.ma;
@@ -315,7 +316,7 @@ function show(raw,name){
   try{const meta=(await history())[id];if(run!==seq)return;if(!meta)throw Error();const count=meta.data.filter(([,v])=>Number.isFinite(v)).length;chooser.update(count);makeSeriesFigure(out,meta,economicPeriods[period],null,count>ma?ma:0);}
   catch{if(run===seq)out.replaceChildren(el("p","공식 과거 자료를 불러오지 못했습니다. 아래 원본을 확인해 주세요.","morning-meta"));}
  }
- paint();
+ paint();controls.append(foot);
 }
 function periodLine(move,name,full=false,wide=false){
  const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),labels=["1D","1W","MTD","3M","YTD"];
