@@ -26,6 +26,7 @@ const ARTICLES_FILE = path.join(DATA_DIR, 'articles-13.json');
 const args = process.argv.slice(2);
 const isBatch = args.includes('--batch');
 const isDryRun = args.includes('--dry-run');
+const isForce = args.includes('--force'); // extractive도 AI로 재처리
 const limitArg = args.indexOf('--limit');
 const limit = limitArg >= 0 ? parseInt(args[limitArg + 1]) || 20 : (isBatch ? 999 : 5);
 const useAI = (process.env.SUMMARY_MODE !== 'extractive') && !!process.env.GEMINI_API_KEY;
@@ -114,8 +115,11 @@ async function checkNewArticles() {
 
 // --- 요약 채우기 ---
 async function fillSummaries() {
-  const targets = articles.filter(a => a.summaryMethod === 'source-required');
-  console.log(`\n[2] source-required 글: ${targets.length}개 | 이번 실행: 최대 ${limit}개`);
+  const targets = isForce
+    ? articles.filter(a => a.summaryMethod === 'source-required' || a.summaryMethod === 'extractive')
+    : articles.filter(a => a.summaryMethod === 'source-required');
+  const label = isForce ? 'source-required + extractive(재처리)' : 'source-required';
+  console.log(`\n[2] ${label} 글: ${targets.length}개 | 이번 실행: 최대 ${limit}개`);
 
   const batch = targets.slice(0, limit);
 

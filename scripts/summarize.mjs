@@ -104,7 +104,7 @@ ${bodyText.slice(0, 3000)}
 - 추상적 표현 금지, 구체적 수치/이름 포함
 - JSON 외 다른 텍스트 없음`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
