@@ -2,8 +2,10 @@ name: 라운지 일일 업데이트
 
 on:
   schedule:
-    # KST 05:10 = UTC 20:10 (전날) — 미국장 마감 후 지표 업데이트
+    # KST 05:10 = UTC 20:10 (전날) — 미국장 마감 직후 1차 지표 업데이트
     - cron: '10 20 * * *'
+    # KST 07:10 = UTC 22:10 (전날) — FRED 발표 후 2차 금리 갱신
+    - cron: '10 22 * * *'
     # KST 08:10 = UTC 23:10 (전날) — 모닝효 새 글 + 요약 (10분 간격 3회 재시도)
     - cron: '10 23 * * *'
     - cron: '20 23 * * *'
@@ -61,7 +63,7 @@ jobs:
             # cron 시각으로 모드 판단 (UTC 기준)
             HOUR=$(date -u +%H)
             MIN=$(date -u +%M)
-            if [ "$HOUR" = "20" ]; then
+            if [ "$HOUR" = "20" ] || [ "$HOUR" = "22" ]; then
               echo "RUN_MODE=market-us" >> $GITHUB_ENV
             elif [ "$HOUR" = "23" ]; then
               echo "RUN_MODE=daily" >> $GITHUB_ENV
@@ -77,7 +79,7 @@ jobs:
             echo "BATCH_LIMIT=5" >> $GITHUB_ENV
           fi
 
-      - name: 미국 지표 업데이트 (05:10 KST)
+      - name: 미국 지표 업데이트 (05:10 / 07:10 KST)
         if: env.RUN_MODE == 'market-us' || env.RUN_MODE == 'market-all'
         run: node scripts/update-market.mjs --us
 
