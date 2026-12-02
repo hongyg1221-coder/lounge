@@ -124,7 +124,7 @@ function maButtons(name,{selected=0,onChange,externalStatus=false}={}){
   total=count;note=message;
   for(const [n,b] of pairs){b.disabled=total<=n;b.setAttribute("aria-pressed",String(current===n&&!b.disabled));}
   reset.hidden=!current;
-  status.textContent=note||((Number.isFinite(count)&&count<=20)?"이평선을 그릴 만큼 이력이 없습니다.":"");
+  status.textContent=note||"";
   status.hidden=!status.textContent;
  }
  wrap.append(el("span","이평선","chart-ma-label"),buttons,reset);if(!externalStatus)wrap.append(status);update();
