@@ -1,0 +1,158 @@
+/**
+ * Naver Premium Content scraper
+ * NAVER_COOKIES 환경변수: Chrome에서 복사한 쿠키 문자열
+ * 예: "NID_AUT=xxx; NID_SES=yyy; ..."
+ */
+
+const BASE = 'https://contents.premium.naver.com';
+const CHANNEL = 'hsacademy/hsacademy1';
+
+function cookieHeader() {
+  const c = process.env.NAVER_COOKIES || '';
+  if (!c) throw new Error('NAVER_COOKIES 환경변수가 설정되지 않았습니다.');
+  return c;
+}
+
+/** 채널의 최신 글 목록 조회 (로그인 불필요) */
+export async function fetchChannelList(size = 30) {
+  const url = `${BASE}/api/channel/${CHANNEL}/contents/list?page=1&size=${size}&sortType=PUBLISH_DATE`;
+  const res = await fetch(url, {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      'Referer': `${BASE}/${CHANNEL}`,
+    },
+  });
+  if (!res.ok) throw new Error(`채널 목록 조회 실패: ${res.status}`);
+  const json = await res.json();
+  // API 응답 구조: { result: { contentList: [...] } } 또는 { contents: [...] }
+  return json?.result?.contentList ?? json?.contents ?? json?.data ?? [];
+}
+
+/** 개별 글 본문 조회 (로그인 필요) */
+export async function fetchArticleContent(articleId) {
+  // 1. API 엔드포인트 시도
+  const apiUrl = `${BASE}/api/channel/${CHANNEL}/contents/${articleId}`;
+  const pageUrl = `${BASE}/${CHANNEL}/contents/${articleId}`;
+
+  const headers = {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    'Cookie': cookieHeader(),
+    'Referer': pageUrl,
+    'Accept': 'application/json, text/html, */*',
+    'Accept-Language': 'ko-KR,ko;q=0.9',
+  };
+
+  // API 방식 시도
+  const apiRes = await fetch(apiUrl, { headers: { ...headers, Accept: 'application/json' } });
+  if (apiRes.ok) {
+    const json = await apiRes.json();
+    const content = json?.result?.content ?? json?.content ?? json?.data;
+    if (content) {
+      return extractFromApiResponse(content, articleId);
+    }
+  }
+
+  // HTML 페이지 방식 fallback
+  const htmlRes = await fetch(pageUrl, { headers: { ...headers, Accept: 'text/html' } });
+  if (!htmlRes.ok) throw new Error(`글 조회 실패: ${htmlRes.status} (${articleId})`);
+  const html = await htmlRes.text();
+  return extractFromHtml(html, articleId);
+}
+
+function extractFromApiResponse(content, articleId) {
+  // API 응답에서 body 텍스트 추출
+  // 네이버 SmartEditor JSON 구조 처리
+  let bodyText = '';
+  let bodyStatus = '전문 확보';
+
+  if (typeof content.body === 'string') {
+    bodyText = content.body;
+  } else if (content.contentElements || content.components) {
+    // SmartEditor 3 JSON 구조
+    const elements = content.contentElements ?? content.components ?? [];
+    bodyText = elements
+      .filter(el => el.type === 'TEXT' || el.componentType === 'TEXT')
+      .flatMap(el => {
+        const paragraphs = el.content?.paragraphs ?? el.paragraphs ?? [];
+        return paragraphs.map(p => {
+          const spans = p.spans ?? p.textSpans ?? [];
+          return spans.map(s => s.text ?? s.value ?? '').join('');
+        });
+      })
+      .filter(Boolean)
+      .join('\n\n');
+  }
+
+  if (!bodyText && content.description) {
+    bodyText = content.description;
+    bodyStatus = '소개문 확보';
+  }
+
+  if (!bodyText) {
+    bodyStatus = '내용 없음';
+  }
+
+  return {
+    id: articleId,
+    title: content.title ?? '',
+    bodyText: bodyText.trim(),
+    bodyStatus,
+    isVideo: content.contentType === 'VIDEO' || (content.type ?? '').includes('VIDEO'),
+  };
+}
+
+function extractFromHtml(html, articleId) {
+  // HTML에서 텍스트 추출 (SmartEditor 렌더링 결과)
+  let bodyStatus = '전문 확보';
+  let bodyText = '';
+
+  // JSON-LD나 __NEXT_DATA__ 에서 추출 시도
+  const nextDataMatch = html.match(/<script id="__NEXT_DATA__" type="application\/json">([^<]+)<\/script>/);
+  if (nextDataMatch) {
+    try {
+      const nextData = JSON.parse(nextDataMatch[1]);
+      const pageProps = nextData?.props?.pageProps ?? {};
+      const contentData = pageProps?.contentData ?? pageProps?.content ?? pageProps?.initialData?.content;
+      if (contentData) {
+        return extractFromApiResponse(contentData, articleId);
+      }
+    } catch {}
+  }
+
+  // HTML 태그에서 텍스트 추출 (fallback)
+  // SmartEditor 3 클래스 기반 추출
+  const seTextRegex = /<div[^>]+class="[^"]*se-text-paragraph[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
+  const pRegex = /<p[^>]*>([\s\S]*?)<\/p>/g;
+  const tagStrip = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).trim();
+
+  const paragraphs = [];
+  let m;
+  while ((m = seTextRegex.exec(html)) !== null) {
+    const text = tagStrip(m[1]);
+    if (text.length > 10) paragraphs.push(text);
+  }
+
+  if (!paragraphs.length) {
+    // 일반 p 태그 fallback
+    while ((m = pRegex.exec(html)) !== null) {
+      const text = tagStrip(m[1]);
+      if (text.length > 10) paragraphs.push(text);
+    }
+  }
+
+  bodyText = paragraphs.join('\n\n');
+
+  if (!bodyText) {
+    bodyStatus = '내용 없음';
+  }
+
+  // 로그인 여부 확인
+  if (html.includes('로그인') && html.includes('구독') && bodyText.length < 100) {
+    bodyStatus = '로그인 필요';
+    bodyText = '';
+  }
+
+  const isVideo = html.includes('type="VIDEO"') || html.includes('"contentType":"VIDEO"');
+
+  return { id: articleId, title: '', bodyText: bodyText.trim(), bodyStatus, isVideo };
+}

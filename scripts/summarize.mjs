@@ -1,0 +1,148 @@
+/**
+ * 글 본문 → summary + keyPoints 생성
+ * ANTHROPIC_API_KEY 환경변수 필요
+ */
+
+const clean = s => String(s || '').replace(/[​-‍﻿]/g, '').replace(/\s+/g, ' ').trim();
+
+const boilerRe = /부당한 압력|책임지지 않|투자자 본인의 책임|인코딩|선명하게 보실|업로드[됩될되]|Loading Audio|접기\/펴기|음성 녹음|라이브가 끝난|라이브는 .+진행|연간구독|효친클럽.*들어|안녕하세요|감사합니다|Today's Summary|첨부파일/i;
+
+function isUseful(s) {
+  return s.length >= 14 && s.length <= 420
+    && /[가-힣]{2}/.test(s)
+    && !boilerRe.test(s)
+    && !/(https?:\/\/|naver\.me|youtu\.be|www\.)/.test(s);
+}
+
+/** 추출적 요약 (Claude API 없이, 로컬에서 처리) */
+export function extractiveSummarize(title, bodyText, stocks = [], keywords = []) {
+  const paragraphs = bodyText.split(/\n\s*\n/).map(clean).filter(Boolean);
+  if (!paragraphs.length) return null;
+
+  const titleWords = new Set(
+    (title.toLowerCase().match(/[가-힣]{2,}|[a-z][a-z0-9]{1,}/g) || [])
+      .map(w => w.replace(/(?:으로|에서|에게|부터|까지|으로는|은|는|이|가|을|를|의)$/, ''))
+      .filter(w => w.length > 1)
+  );
+
+  const candidates = [];
+  let boostUntil = -1;
+
+  paragraphs.forEach((part, i) => {
+    if (/시장.*[3세]줄 요약|전일 시장 요약|핵심 요약|오늘의 요약/.test(part)) boostUntil = i + 8;
+    for (let s of part.split(/(?<=[다요죠음임함됨][.!?。])\s+(?=[가-힣A-Z""])/)) {
+      s = clean(s).replace(/^[-•●▪📌]+\s*/u, '');
+      if (!isUseful(s)) continue;
+      const titleHits = [...titleWords].filter(t => s.toLowerCase().includes(t)).length;
+      const tags = [...stocks, ...keywords].filter(t => s.toLowerCase().includes(t.toLowerCase())).length;
+      let score = Math.min(titleHits, 4) * 3 + Math.min(tags, 3) * 0.8
+        + (i < 18 ? 3 : 1) + (i <= boostUntil ? 10 : 0);
+      if (/핵심|중요|관건|주목|따라서|결론/.test(s)) score += 2;
+      if (/아래|위의|그림|차트|보시면|참고하시/.test(s)) score -= 4;
+      if (s.length >= 40 && s.length <= 160) score += 3;
+      candidates.push({ s, i, score });
+    }
+  });
+
+  if (!candidates.length) return null;
+
+  const bodyChars = clean(bodyText).length;
+  const budget = Math.min(460, Math.floor(bodyChars * 0.22));
+  const chosen = [];
+  let used = 0;
+
+  for (const c of candidates.sort((a, b) => b.score - a.score || a.i - b.i)) {
+    if (c.s.length > 190 || c.s.length + used > budget) continue;
+    if (chosen.some(x => x.s.includes(c.s) || c.s.includes(x.s))) continue;
+    chosen.push(c);
+    used += c.s.length;
+    if (chosen.length === 4) break;
+  }
+
+  if (!chosen.length) return null;
+  const [lead, ...rest] = chosen;
+  return {
+    summary: lead.s,
+    keyPoints: rest.sort((a, b) => a.i - b.i).map(x => x.s),
+    summaryMethod: 'extractive',
+  };
+}
+
+/** Claude API를 사용한 AI 요약 */
+export async function aiSummarize(title, bodyText, kind) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error('ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다.');
+
+  const isNight = kind.includes('나잇효');
+  const isMorning = kind.includes('모닝효');
+  const contextHint = isNight
+    ? '저녁 시황 브리핑 (나잇효): 당일 국내외 증시 마감 결과, 주목할 종목/섹터, 다음날 관전 포인트'
+    : isMorning
+    ? '아침 시황 브리핑 (모닝효): 전날 미국/유럽 시장 결과, 오늘 국내 시장 전망, 핵심 이슈'
+    : '투자전략/시황 분석 글';
+
+  const prompt = `다음은 HS아카데미 네프콘의 ${contextHint}입니다.
+
+제목: ${title}
+
+본문:
+${bodyText.slice(0, 3000)}
+
+위 내용을 바탕으로 JSON으로만 응답하세요:
+{
+  "summary": "2문장 이내. 오늘의 핵심 메시지 한 줄 + 가장 중요한 판단/전망 한 줄. 투자 판단에 직접 도움이 되는 내용.",
+  "keyPoints": [
+    "핵심 포인트 1 (종목·지표·이벤트 중심, 1문장)",
+    "핵심 포인트 2",
+    "핵심 포인트 3"
+  ]
+}
+
+규칙:
+- summary는 50~120자
+- keyPoints는 2~3개, 각 20~80자
+- 추상적 표현 금지, 구체적 수치/이름 포함
+- JSON 외 다른 텍스트 없음`;
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5',
+      max_tokens: 400,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Claude API 오류: ${res.status} ${err}`);
+  }
+
+  const data = await res.json();
+  const text = data.content?.[0]?.text ?? '';
+
+  try {
+    const parsed = JSON.parse(text.replace(/```json\n?|\n?```/g, '').trim());
+    return {
+      summary: String(parsed.summary || '').trim(),
+      keyPoints: (parsed.keyPoints || []).map(p => String(p).trim()).filter(Boolean).slice(0, 3),
+      summaryMethod: 'public-summary',
+    };
+  } catch {
+    throw new Error(`Claude 응답 파싱 실패: ${text.slice(0, 200)}`);
+  }
+}
+
+/** 비디오/짧은 글 처리 */
+export function videoSummary() {
+  return {
+    summary: '영상으로 제공되는 콘텐츠입니다. 자세한 해설은 네이버 원문에서 확인하세요.',
+    keyPoints: [],
+    summaryMethod: 'source-required',
+  };
+}

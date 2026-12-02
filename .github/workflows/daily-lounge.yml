@@ -1,0 +1,75 @@
+name: 라운지 일일 업데이트
+
+on:
+  schedule:
+    # KST 08:10 = UTC 23:10 (전날)
+    - cron: '10 23 * * *'
+    # KST 18:10 = UTC 09:10
+    - cron: '10 9 * * *'
+  workflow_dispatch:        # 수동 실행 버튼
+    inputs:
+      mode:
+        description: '실행 모드 (daily: 오늘 새 글만 / batch: 미완 전체)'
+        required: false
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - batch
+      limit:
+        description: 'batch 모드 최대 처리 수 (기본 20)'
+        required: false
+        default: '20'
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 설정
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 모드 결정
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "RUN_MODE=${{ inputs.mode }}" >> $GITHUB_ENV
+            echo "BATCH_LIMIT=${{ inputs.limit }}" >> $GITHUB_ENV
+          else
+            echo "RUN_MODE=daily" >> $GITHUB_ENV
+            echo "BATCH_LIMIT=5" >> $GITHUB_ENV
+          fi
+
+      - name: 일일 업데이트 (새 글 추가 + 요약)
+        if: env.RUN_MODE == 'daily'
+        env:
+          NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/update-articles.mjs
+
+      - name: 배치 업데이트 (미완 요약 채우기)
+        if: env.RUN_MODE == 'batch'
+        env:
+          NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: node scripts/update-articles.mjs --batch --limit ${{ env.BATCH_LIMIT }}
+
+      - name: 변경사항 커밋 및 푸시
+        run: |
+          git config user.name "lounge-bot"
+          git config user.email "lounge-bot@users.noreply.github.com"
+          git add data/articles-13.json app.js
+          if git diff --staged --quiet; then
+            echo "변경 없음 — 커밋 건너뜀"
+          else
+            KST=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M KST')
+            git commit -m "data: 라운지 업데이트 ${KST}"
+            git push
+          fi
