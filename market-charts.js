@@ -210,7 +210,7 @@ function showAlternative(id,controls,out,foot){
  }
  if(official){
   const periodBlock=el("section","","market-period-block");out.before(periodBlock);
-  fetch("data/morning-inventory.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).then(payload=>{
+  fetch("data/morning-inventory.json?v=20261202b").then(r=>{if(!r.ok)throw Error();return r.json();}).then(payload=>{
    if(!periodBlock.isConnected)return;const snap=payload.snapshots?.[id];if(!snap)throw Error();
    periodBlock.append(el("p","모닝효 기준 11.30 기간별 등락 · 가격 시계열 아님","morning-meta"),periodBars(snap.move,official[0],true));
    const list=el("ul","","market-period-values");for(const [i,t] of ["1D","1W","MTD","3M","YTD"].entries())list.append(el("li",t+" "+snap.move[i]));periodBlock.append(list);
@@ -246,7 +246,7 @@ function showAlternative(id,controls,out,foot){
  paint();return true;
 }
 function candleHistory(){
- return ohlcPayload??=(fetch("data/market-ohlc.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{ohlcPayload=null;throw e;}));
+ return ohlcPayload??=(fetch("data/market-ohlc.json?v=20261202b").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{ohlcPayload=null;throw e;}));
 }
 function nativeCandles(meta,name){
  const box=el("div","","native-candle-chart"),rows=meta.rows.filter(([d,o,h,l,c])=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d)&&[o,h,l,c].every(Number.isFinite)&&h>=Math.max(o,l,c)&&l<=Math.min(o,c)).slice(-120);
