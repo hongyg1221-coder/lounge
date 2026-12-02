@@ -2,20 +2,27 @@ name: 라운지 일일 업데이트
 
 on:
   schedule:
-    # KST 08:10 = UTC 23:10 (전날)
+    # KST 05:10 = UTC 20:10 (전날) — 미국장 마감 후 지표 업데이트
+    - cron: '10 20 * * *'
+    # KST 08:10 = UTC 23:10 (전날) — 모닝효 새 글 + 요약
     - cron: '10 23 * * *'
-    # KST 18:10 = UTC 09:10
+    # KST 16:10 = UTC 07:10 — 한국장 마감 후 지표 업데이트
+    - cron: '10 7 * * *'
+    # KST 18:10 = UTC 09:10 — 나잇효 새 글 + 요약
     - cron: '10 9 * * *'
   workflow_dispatch:        # 수동 실행 버튼
     inputs:
       mode:
-        description: '실행 모드 (daily: 오늘 새 글만 / batch: 미완 전체)'
+        description: '실행 모드'
         required: false
         default: 'daily'
         type: choice
         options:
           - daily
           - batch
+          - market-us
+          - market-kr
+          - market-all
       limit:
         description: 'batch 모드 최대 처리 수 (기본 20)'
         required: false
@@ -43,11 +50,36 @@ jobs:
             echo "RUN_MODE=${{ inputs.mode }}" >> $GITHUB_ENV
             echo "BATCH_LIMIT=${{ inputs.limit }}" >> $GITHUB_ENV
           else
-            echo "RUN_MODE=daily" >> $GITHUB_ENV
+            # cron 시각으로 모드 판단 (UTC 기준)
+            HOUR=$(date -u +%H)
+            MIN=$(date -u +%M)
+            if [ "$HOUR" = "20" ]; then
+              echo "RUN_MODE=market-us" >> $GITHUB_ENV
+            elif [ "$HOUR" = "23" ]; then
+              echo "RUN_MODE=daily" >> $GITHUB_ENV
+            elif [ "$HOUR" = "07" ]; then
+              echo "RUN_MODE=market-kr" >> $GITHUB_ENV
+            elif [ "$HOUR" = "09" ]; then
+              echo "RUN_MODE=daily" >> $GITHUB_ENV
+            else
+              echo "RUN_MODE=daily" >> $GITHUB_ENV
+            fi
             echo "BATCH_LIMIT=5" >> $GITHUB_ENV
           fi
 
-      - name: 일일 업데이트 (새 글 추가 + 요약)
+      - name: 미국 지표 업데이트 (05:10 KST)
+        if: env.RUN_MODE == 'market-us' || env.RUN_MODE == 'market-all'
+        run: node scripts/update-market.mjs --us
+
+      - name: 한국 지표 업데이트 (16:10 KST)
+        if: env.RUN_MODE == 'market-kr' || env.RUN_MODE == 'market-all'
+        run: node scripts/update-market.mjs --kr
+
+      - name: 전체 지표 업데이트
+        if: env.RUN_MODE == 'market-all'
+        run: echo "전체 지표 업데이트 완료"
+
+      - name: 모닝효/나잇효 새 글 추가 + 요약 (08:10 / 18:10 KST)
         if: env.RUN_MODE == 'daily'
         env:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
