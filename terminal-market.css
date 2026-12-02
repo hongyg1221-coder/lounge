@@ -60,6 +60,8 @@
 .chart-ma-reset{margin-inline-start:2px;white-space:nowrap}.chart-ma-choice .chart-ma-reset[hidden]{display:none}
 
 .terminal-market-flow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.terminal-market-flow .terminal-highlights-head{margin:0 0 3px}.terminal-flow-card{padding:12px 14px;min-height:0}.terminal-flow-card h4{margin-top:0}.terminal-flow-card .morning-number{font-size:1.07rem}.terminal-flow-card .morning-meta{margin:4px 0}.terminal-flow-card .morning-card-links{margin:3px 0 0}
+.terminal-flow-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin:0 0 2px}.terminal-flow-card-head h4{margin:0;flex:1 1 0}
+.terminal-flow-chart-btn{flex:0 0 auto;font-size:.75rem;padding:3px 10px;border-radius:5px;border:1px solid #b8ccda;background:#eef4f8;color:#3a5a74;cursor:pointer;white-space:nowrap;line-height:1.5;font-family:inherit;font-weight:500;transition:background .15s,border-color .15s}.terminal-flow-chart-btn:hover{background:#d8ebf5;border-color:#7ea8c3}
 
 .terminal-flow-plot{margin:6px 0 8px;min-width:0}.terminal-flow-svg{display:block;width:min(100%,760px);height:230px;box-sizing:border-box;margin:0 auto 5px;border:0}@media(max-width:600px){.terminal-flow-svg{height:219px}}.terminal-flow-legend{display:flex;flex-wrap:wrap;gap:5px 13px;font-size:.82rem;color:#415d76}.terminal-flow-legend span{border-left:3px solid transparent;padding-left:6px;font-variant-numeric:tabular-nums}
 
