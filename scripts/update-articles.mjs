@@ -63,9 +63,9 @@ function classifyThemes(title) {
 function classifyKind(title, category) {
   if (category) return category;
   if (/^\[주말/.test(title)) return '주말효 (주간브리핑)';
-  if (/^\[모닝효/.test(title)) return '모닝효 (아침시황)';
+  if (/^\[모닝효|모닝효\]/.test(title)) return '모닝효 (아침시황)';
   if (/^\[(?:이벤트공지|공지)/.test(title)) return '공지';
-  if (/^\[나잇효/.test(title)) return '나잇효 (저녁시황)';
+  if (/^\[나잇효|나잇효\]/.test(title)) return '나잇효 (저녁시황)';
   return '기타';
 }
 
