@@ -487,12 +487,91 @@ async function updateChartAlternatives() {
   return changed;
 }
 
+// --- market-flow.json 업데이트 (시장 흐름 이어보기) ---
+async function updateMarketFlow() {
+  const flowFile = path.join(DATA, 'market-flow.json');
+  const flow = JSON.parse(fs.readFileSync(flowFile, 'utf8'));
+  let changed = 0;
+  console.log('\n[5] 시장 흐름 이어보기 (market-flow)');
+
+  // VIX
+  {
+    const item = flow.vix;
+    const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write('  vix              ... ');
+    try {
+      const rows = await fetchYahoo('^VIX', '15d');
+      const newRows = rows.filter(r => r.date > lastDate);
+      if (newRows.length) {
+        newRows.forEach(r => item.push([r.date, round4(r.c)]));
+        if (item.length > 60) flow.vix = item.slice(-60);
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+        changed++;
+      } else { console.log('최신'); }
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
+  // RSP/SPY 시장 내부 흐름
+  {
+    const item = flow.breadth;
+    const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write('  breadth(RSP/SPY)  ... ');
+    try {
+      const [rsp, spy] = await Promise.all([fetchYahoo('RSP', '15d'), fetchYahoo('SPY', '15d')]);
+      const rspMap = new Map(rsp.map(r => [r.date, r.c]));
+      const newRows = spy.filter(r => r.date > lastDate && rspMap.has(r.date));
+      if (newRows.length) {
+        newRows.forEach(r => item.push([r.date, round4(rspMap.get(r.date) / r.c)]));
+        if (item.length > 60) flow.breadth = item.slice(-60);
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+        changed++;
+      } else { console.log('최신'); }
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(600);
+  }
+
+  // 10년 금리 구성별 (명목/실질/BEI)
+  {
+    const item = flow.rates;
+    const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write('  rates(명목/실질/BEI) ... ');
+    try {
+      const nomRows = await fetchYahoo('^TNX', '15d');
+      await sleep(400);
+      const csvText = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10', { headers: HEADERS }).then(r => r.text());
+      const realMap = new Map(
+        csvText.trim().split('\n').slice(1).filter(Boolean)
+          .map(line => { const [d, v] = line.split(','); return [d.trim(), parseFloat(v)]; })
+          .filter(([, v]) => !isNaN(v))
+      );
+      const newRows = nomRows.filter(r => r.date > lastDate && realMap.has(r.date));
+      if (newRows.length) {
+        newRows.forEach(r => {
+          const nom = round4(r.c), real = round4(realMap.get(r.date));
+          item.push([r.date, nom, real, round4(nom - real)]);
+        });
+        if (item.length > 60) flow.rates = item.slice(-60);
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+        changed++;
+      } else { console.log('최신'); }
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(flowFile, JSON.stringify(flow));
+    console.log(`market-flow.json 저장 (${changed}개 갱신)`);
+  }
+  return changed;
+}
+
 // --- app.js 캐시버전 갱신 ---
 function bumpCache(files) {
   if (isDry) return;
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  // JSON 캐시 버전: app.js, market-charts.js, morning-inventory.js 내 JSON fetch 경로 갱신
-  for (const jsFile of ['app.js', 'market-charts.js', 'morning-inventory.js']) {
+  // JSON 캐시 버전: app.js, market-charts.js, morning-inventory.js, terminal-market.js 내 JSON fetch 경로 갱신
+  for (const jsFile of ['app.js', 'market-charts.js', 'morning-inventory.js', 'terminal-market.js']) {
     const filePath = path.join(ROOT, jsFile);
     if (!fs.existsSync(filePath)) continue;
     let src = fs.readFileSync(filePath, 'utf8');
@@ -527,9 +606,10 @@ if (krOnly || doAll) totalChanged += await updateKoreanRates();
 
 if (usOnly || doAll) totalChanged += await updateChartAlternatives();
 if (usOnly || doAll) totalChanged += await updateTerminalData();
+if (usOnly || doAll) totalChanged += await updateMarketFlow();
 
 if (totalChanged > 0 && !isDry) {
-  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json']);
+  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json', 'market-flow.json']);
   console.log('\napp.js 캐시버전 갱신 완료');
 }
 
