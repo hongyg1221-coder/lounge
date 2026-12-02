@@ -157,9 +157,6 @@ try{
    const maUI=toolkit.maButtons(name,{selected:assetMA.get(id)||0,externalStatus:true,onChange:k=>{assetMA.set(id,k);refreshAssetCards();}});
    const headline=assetValue(item,snapshot),number=cardHeading(card,sector+" · "+ticker,name,id,headline,null,maUI);
    card.append(canvas);chartCards.push({canvas,id,name,unit,series,snapshot,compare,move,maUI,headline,number,yield:sector==="금리"});
-   if(["gold","silver","copper"].includes(id))footer.append(label("세계은행 월평균 · 현물 참고","https://www.worldbank.org/en/research/commodity-markets"));
-   if(id==="dxy")footer.append(label("ECB 기준환율 · 참고값","https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"));
-   if(id==="kr3y"||id==="kr10y")footer.append(label("한국은행 스냅샷 · 금융투자협회/ECOS","https://snapshot.bok.or.kr/dashboard/A2"));else if(snapshot)footer.append(label("11.30 저장값",snapshot.reference));else if(site)footer.append(label(site,sourceUrl||url));
    footer.append(label("원본 보기",url));card.append(footer);chartGrid.append(card);
   }
   refreshAssetCards();if(isOverview)syncChartLimit();
@@ -232,6 +229,7 @@ try{
    visual(c.canvas,observed,from,reference,c.name,unit,(display==="candles"?"봉 데이터 미제공 · ":"")+detail,{sparse,average,windowSize,allowBars:false,gap:interval==="1M"?42:interval==="1W"?12:8});
    if(display==="candles"&&c.id==="dxy")c.canvas.append(label("DXY 원본 캔들 보기","https://www.tradingview.com/symbols/TVC-DXY/"));
   }
+  for(const c of chartCards){const links=c.canvas.closest('.morning-asset-card')?.querySelector('.morning-card-links');if(!links)continue;for(const st of[...c.canvas.querySelectorAll('.morning-chart-status')])links.before(st);}
  }
  modeCandles.onclick=()=>{display="candles";refreshAssetCards();};
  modeBars.onclick=()=>{display="bars";refreshAssetCards();};
