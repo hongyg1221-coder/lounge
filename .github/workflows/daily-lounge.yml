@@ -22,6 +22,7 @@ on:
         options:
           - daily
           - batch
+          - batch-force
           - market-us
           - market-kr
           - market-all
@@ -104,6 +105,13 @@ jobs:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/update-articles.mjs --batch --limit ${{ env.BATCH_LIMIT }}
+
+      - name: 배치 강제 재처리 (extractive → AI 요약 업그레이드)
+        if: env.RUN_MODE == 'batch-force'
+        env:
+          NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/update-articles.mjs --batch --force --limit ${{ env.BATCH_LIMIT }}
 
       - name: 변경사항 커밋 및 푸시
         run: |
