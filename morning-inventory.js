@@ -199,7 +199,7 @@ try{
    if(display==="candles"&&assetSettings.interval==="1D"&&ohlcData?.[c.id]?.rows?.length){
     c.maUI.update(0,"");
     const meta=ohlcData[c.id];
-    const candleBox=toolkit.nativeCandles(meta,c.name);if(candleBox._src){c.maUI.status.after(candleBox._src);c._srcLink=candleBox._src;}c.canvas.replaceChildren(candleBox);continue;
+    const candleBox=toolkit.nativeCandles(meta,c.name);c.canvas.replaceChildren(candleBox);continue;
    }
    c.maUI.update(display==="bars"||display==="change"?0:count,pending&&count<2?"이력을 불러오는 중입니다.":"");
    if(display==="change"){
