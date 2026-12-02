@@ -405,6 +405,52 @@ async function updateTerminalData() {
     await sleep(400);
   }
 
+  // 4. 환율 카드 trends series, values, heroBasis 업데이트
+  const fxCardTargets = [
+    { key: 'usdkrw', sym: 'KRW=X',  nSeries: 10, srcKey: 'fxkr', unit: '원',  decimals: 2, commas: true,  hh: 'T15:30:00+09:00', basisLabel: (mo,dy) => `${mo}/${dy} 15:30 한국` },
+    { key: 'usdjpy', sym: 'JPY=X',   nSeries: 5,  srcKey: 'fed',  unit: '엔',  decimals: 2, commas: false, hh: 'T12:00:00-05:00', basisLabel: (mo,dy) => `${mo}/${dy} 12:00 미 동부` },
+  ];
+  for (const { key, sym, nSeries, srcKey, unit, decimals, commas, hh, basisLabel } of fxCardTargets) {
+    const rows = fxRows.get(sym) ?? [];
+    if (rows.length < 2) { console.log(`  ${key}: 데이터 부족`); continue; }
+    const last = rows.slice(-nSeries);
+    const latestRow = last.at(-1), prevRow = last.at(-2);
+    const latestClose = latestRow.c, prevClose = prevRow.c;
+    const latestDate = latestRow.date;
+    const mo = latestDate.slice(5,7), dy = latestDate.slice(8,10);
+    const dateStr = `${parseInt(mo)}.${parseInt(dy)}`;
+
+    // trends.series 교체
+    const mmddSeries = last.map(r => {
+      const md = r.date.slice(5).replace('-','/').replace(/^0/,'');
+      return `["${md}",${round4(r.c)}]`;
+    }).join(',');
+    src = src.replace(
+      new RegExp(`(${key}:\\{group:"[^"]+",label:"[^"]+",unit:"[^"]*",series:\\[)[\\s\\S]*?(\\],caption:)`),
+      `$1${mmddSeries}$2`
+    );
+
+    // values.{key}:day(...) 교체
+    const change = round4(latestClose - prevClose);
+    const changeStr = change >= 0 ? `+${change.toFixed(decimals)}${unit}` : `−${Math.abs(change).toFixed(decimals)}${unit}`;
+    const valStr = commas
+      ? latestClose.toLocaleString('en-US', {minimumFractionDigits:decimals, maximumFractionDigits:decimals}) + unit
+      : latestClose.toFixed(decimals) + unit;
+    src = src.replace(
+      new RegExp(`${key}:day\\("[^"]*","[^"]*","[^"]*","[^"]*"\\)`),
+      `${key}:day("${dateStr}","${srcKey}","${valStr}","${changeStr}")`
+    );
+
+    // heroBasis 교체
+    src = src.replace(
+      new RegExp(`"${key}":\\["[^"]*","[^"]*"\\]`),
+      `"${key}":["${latestDate}${hh}","${basisLabel(mo, dy)}"]`
+    );
+
+    console.log(`  ${key}: 최신 ${latestDate} (${round4(latestClose)})`);
+    changed++;
+  }
+
   if (!isDry && changed > 0) {
     fs.writeFileSync(tmFile, src);
     console.log(`terminal-market.js 저장 (${changed}개 갱신)`);
