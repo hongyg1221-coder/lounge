@@ -28,7 +28,7 @@ const isBatch = args.includes('--batch');
 const isDryRun = args.includes('--dry-run');
 const limitArg = args.indexOf('--limit');
 const limit = limitArg >= 0 ? parseInt(args[limitArg + 1]) || 20 : (isBatch ? 999 : 5);
-const useAI = (process.env.SUMMARY_MODE !== 'extractive') && !!process.env.ANTHROPIC_API_KEY;
+const useAI = (process.env.SUMMARY_MODE !== 'extractive') && !!process.env.GEMINI_API_KEY;
 
 console.log(`모드: ${isBatch ? 'batch' : 'daily'} | 요약: ${useAI ? 'AI(Claude)' : 'extractive'} | dry-run: ${isDryRun} | limit: ${limit}`);
 

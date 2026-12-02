@@ -68,10 +68,10 @@ export function extractiveSummarize(title, bodyText, stocks = [], keywords = [])
   };
 }
 
-/** Claude API를 사용한 AI 요약 */
+/** Gemini API를 사용한 AI 요약 */
 export async function aiSummarize(title, bodyText, kind) {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY 환경변수가 설정되지 않았습니다.');
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error('GEMINI_API_KEY 환경변수가 설정되지 않았습니다.');
 
   const isNight = kind.includes('나잇효');
   const isMorning = kind.includes('모닝효');
@@ -104,27 +104,23 @@ ${bodyText.slice(0, 3000)}
 - 추상적 표현 금지, 구체적 수치/이름 포함
 - JSON 외 다른 텍스트 없음`;
 
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-haiku-4-5',
-      max_tokens: 400,
-      messages: [{ role: 'user', content: prompt }],
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 400 },
     }),
   });
 
   if (!res.ok) {
     const err = await res.text();
-    throw new Error(`Claude API 오류: ${res.status} ${err}`);
+    throw new Error(`Gemini API 오류: ${res.status} ${err}`);
   }
 
   const data = await res.json();
-  const text = data.content?.[0]?.text ?? '';
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
 
   try {
     const parsed = JSON.parse(text.replace(/```json\n?|\n?```/g, '').trim());
@@ -134,7 +130,7 @@ ${bodyText.slice(0, 3000)}
       summaryMethod: 'public-summary',
     };
   } catch {
-    throw new Error(`Claude 응답 파싱 실패: ${text.slice(0, 200)}`);
+    throw new Error(`Gemini 응답 파싱 실패: ${text.slice(0, 200)}`);
   }
 }
 

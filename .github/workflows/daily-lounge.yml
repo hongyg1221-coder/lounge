@@ -51,14 +51,14 @@ jobs:
         if: env.RUN_MODE == 'daily'
         env:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/update-articles.mjs
 
       - name: 배치 업데이트 (미완 요약 채우기)
         if: env.RUN_MODE == 'batch'
         env:
           NAVER_COOKIES: ${{ secrets.NAVER_COOKIES }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: node scripts/update-articles.mjs --batch --limit ${{ env.BATCH_LIMIT }}
 
       - name: 변경사항 커밋 및 푸시
