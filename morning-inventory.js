@@ -229,7 +229,7 @@ try{
    visual(c.canvas,observed,from,reference,c.name,unit,(display==="candles"?"봉 데이터 미제공 · ":"")+detail,{sparse,average,windowSize,allowBars:false,gap:interval==="1M"?42:interval==="1W"?12:8});
    if(display==="candles"&&c.id==="dxy")c.canvas.append(label("DXY 원본 캔들 보기","https://www.tradingview.com/symbols/TVC-DXY/"));
   }
-  for(const c of chartCards){const links=c.canvas.closest('.morning-asset-card')?.querySelector('.morning-card-links');if(!links)continue;for(const st of[...c.canvas.querySelectorAll('.morning-chart-status')])links.before(st);}
+  for(const c of chartCards){const card=c.canvas.closest('.morning-asset-card');const links=card?.querySelector('.morning-card-links');if(!links)continue;for(const st of[...card.querySelectorAll('.morning-chart-status')].filter(el=>!c.canvas.contains(el)))st.remove();for(const st of[...c.canvas.querySelectorAll('.morning-chart-status')])links.before(st);}
  }
  modeCandles.onclick=()=>{display="candles";refreshAssetCards();};
  modeBars.onclick=()=>{display="bars";refreshAssetCards();};
