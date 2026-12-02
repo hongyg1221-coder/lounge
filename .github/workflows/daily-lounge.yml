@@ -79,6 +79,8 @@ jobs:
 
       - name: 한국 지표 업데이트 (16:10 KST)
         if: env.RUN_MODE == 'market-kr' || env.RUN_MODE == 'market-all'
+        env:
+          BOK_API_KEY: ${{ secrets.BOK_API_KEY }}
         run: node scripts/update-market.mjs --kr
 
       - name: 전체 지표 업데이트

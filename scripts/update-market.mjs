@@ -55,8 +55,7 @@ const INV_SYMBOLS = [
   { idx: 6,  sym: '^TNX' },       // us10y
   { idx: 7,  sym: '^TYX' },       // us30y
   // { idx: 8 } 장단기 금리차 → 계산값
-  { idx: 9,  sym: 'KR3YT=RR' },   // kr3y (Reuters)
-  { idx: 10, sym: 'KR10YT=RR' },  // kr10y
+  // kr3y, kr10y → ECOS API로 별도 처리 (updateKoreanRates)
 ];
 
 const HEADERS = {
@@ -227,6 +226,71 @@ async function updateInventory() {
   return changed;
 }
 
+// --- ECOS API로 한국 국채 금리 업데이트 ---
+async function updateKoreanRates() {
+  const apiKey = process.env.BOK_API_KEY;
+  if (!apiKey) { console.log('  BOK_API_KEY 미설정 — 한국 국채 금리 건너뜀'); return 0; }
+
+  const invFile = path.join(DATA, 'morning-inventory.json');
+  const inv = JSON.parse(fs.readFileSync(invFile, 'utf8'));
+  const assets = inv.assets ?? inv;
+
+  // 최근 10일 범위
+  const end = new Date();
+  const start = new Date(end); start.setDate(start.getDate() - 14);
+  const fmt = d => d.toISOString().slice(0,10).replace(/-/g,'');
+  const startStr = fmt(start), endStr = fmt(end);
+
+  const targets = [
+    { idx: 9,  itemCode: '010200000', label: 'kr3y' },
+    { idx: 10, itemCode: '010210000', label: 'kr10y' },
+  ];
+
+  let changed = 0;
+  console.log('\n[3] 한국 국채 금리 (ECOS API)');
+  for (const { idx, itemCode, label } of targets) {
+    const item = assets[idx];
+    if (!item || !Array.isArray(item?.[6])) continue;
+    const histRows = item[6];
+    const lastEntry = histRows.at(-1)?.[0] ?? '01/01';
+    const [lm, ld] = lastEntry.split('/').map(Number);
+    const lastDate = new Date(2026, lm - 1, ld);
+
+    try {
+      const url = `https://ecos.bok.or.kr/api/StatisticSearch/${apiKey}/json/kr/1/20/817Y002/D/${startStr}/${endStr}/${itemCode}`;
+      const res = await fetch(url);
+      const json = await res.json();
+      const rows = json.StatisticSearch?.row ?? [];
+      const newEntries = rows
+        .filter(r => r.DATA_VALUE)
+        .map(r => {
+          const y = r.TIME.slice(0,4), m = r.TIME.slice(4,6), d = r.TIME.slice(6,8);
+          const mmdd = `${m}/${d}`;
+          return [mmdd, parseFloat(r.DATA_VALUE), new Date(`${y}-${m}-${d}`)];
+        })
+        .filter(([,,d]) => d > lastDate);
+
+      if (newEntries.length) {
+        newEntries.forEach(([mmdd, val]) => histRows.push([mmdd, val]));
+        if (histRows.length > 60) item[6] = histRows.slice(-60);
+        console.log(`  ${label}: +${newEntries.length}행 (최신: ${newEntries.at(-1)[0]})`);
+        changed++;
+      } else {
+        console.log(`  ${label}: 새 데이터 없음`);
+      }
+    } catch (e) {
+      console.log(`  ${label} 실패: ${e.message}`);
+    }
+    await sleep(300);
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(invFile, JSON.stringify(inv));
+    console.log(`morning-inventory.json 저장 (${changed}개 갱신)`);
+  }
+  return changed;
+}
+
 // --- app.js 캐시버전 갱신 ---
 function bumpCache(files) {
   if (isDry) return;
@@ -250,6 +314,8 @@ totalChanged += await updateOhlc();
 
 console.log('\n[2] 지표 스냅샷 (morning-inventory)');
 totalChanged += await updateInventory();
+
+if (krOnly || doAll) totalChanged += await updateKoreanRates();
 
 if (totalChanged > 0 && !isDry) {
   bumpCache(['market-ohlc.json', 'morning-inventory.json']);
