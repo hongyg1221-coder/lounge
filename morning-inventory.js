@@ -156,6 +156,7 @@ try{
    const canvas=h("div","","morning-card-plot"),footer=h("div","","morning-card-links");
    const maUI=toolkit.maButtons(name,{selected:assetMA.get(id)||0,externalStatus:true,onChange:k=>{assetMA.set(id,k);refreshAssetCards();}});
    const headline=assetValue(item,snapshot),number=cardHeading(card,sector+" · "+ticker,name,id,headline,null,maUI);
+   if(toolkit.capable(id)){card.style.cursor="pointer";card.addEventListener("click",e=>{if(!e.target.closest("button,a"))toolkit.show(id,name);});}
    card.append(canvas);chartCards.push({canvas,id,name,unit,series,snapshot,compare,move,maUI,headline,number,yield:sector==="금리"});
    card.append(footer);chartGrid.append(card);
   }
