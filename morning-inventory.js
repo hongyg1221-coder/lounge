@@ -195,9 +195,9 @@ try{
    const buckets=closeBucket(base.filter(([,v])=>Number.isFinite(v)),interval);
    const count=sparse?0:buckets.length,selected=assetMA.get(c.id)||0;
    if(display==="candles"&&assetSettings.interval==="1D"&&ohlcData?.[c.id]?.rows?.length){
-    c.maUI.update(0,"종가 이동평균은 실제 가격·금리 이력에서 볼 수 있어요.");
+    c.maUI.update(0,"");
     const meta=ohlcData[c.id];
-    c.canvas.replaceChildren(toolkit.nativeCandles(meta,c.name),h("p","확보된 일봉 "+meta.rows.length+"개 · 종가 추이는 ‘실제 가격·금리 이력’에서 확인","morning-chart-status"));continue;
+    const candleBox=toolkit.nativeCandles(meta,c.name);if(candleBox._src)c.maUI.status.after(candleBox._src);c.canvas.replaceChildren(candleBox);continue;
    }
    c.maUI.update(display==="bars"||display==="change"?0:count,display==="bars"||display==="change"?"이평선은 가격·금리 이력에서 볼 수 있어요.":pending&&count<2?"이력을 불러오는 중입니다.":count<=20?"선택한 간격의 이력이 짧아 이평선을 계산할 수 없습니다.":"");
    if(display==="change"){

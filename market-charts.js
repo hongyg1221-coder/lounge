@@ -285,7 +285,7 @@ function nativeCandles(meta,name){
   if(i===0||i===rows.length-1){const t=node("text",{x,y:171,"text-anchor":"middle",fill:"#516c89","font-size":10});t.textContent=d.slice(5);}
  }
  const source=link(meta.label,meta.source);source.className="terminal-src-link";
- stage.addEventListener("pointerleave",()=>{overlay.hidden=true;});stage.append(svg,overlay);box.append(stage,tip,source);return box;
+ stage.addEventListener("pointerleave",()=>{overlay.hidden=true;});stage.append(svg,overlay);box.append(stage,tip);box._src=source;return box;
 }
 function show(raw,name){
  const id=norm(raw),isEcon=!!econ[id],symbol=tv[id];
