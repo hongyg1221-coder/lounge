@@ -291,6 +291,127 @@ async function updateKoreanRates() {
   return changed;
 }
 
+// --- terminal-market.js 하드코딩 데이터 업데이트 ---
+async function updateTerminalData() {
+  const tmFile = path.join(ROOT, 'terminal-market.js');
+  if (!fs.existsSync(tmFile)) return 0;
+  let src = fs.readFileSync(tmFile, 'utf8');
+
+  const mmdd = ts => {
+    const d = new Date(ts * 1000);
+    return `${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}`;
+  };
+
+  console.log('\n[4] terminal-market.js 하드코딩 데이터');
+
+  let changed = 0;
+
+  // 1. 국채 금리 y 배열: IRX(2년대용), TNX(10년), TYX(30년)
+  const rateSyms = ['^IRX', '^TNX', '^TYX'];
+  const rateRows = new Map();
+  for (const sym of rateSyms) {
+    try {
+      const rows = await fetchYahoo(sym, '15d');
+      rateRows.set(sym, rows);
+    } catch(e) { rateRows.set(sym, []); }
+    await sleep(300);
+  }
+  const irx = rateRows.get('^IRX'), tnx = rateRows.get('^TNX'), tyx = rateRows.get('^TYX');
+  if (irx.length && tnx.length && tyx.length) {
+    // 공통 날짜만
+    const dates = tnx.map(r => r.date).filter(d => irx.find(r=>r.date===d) && tyx.find(r=>r.date===d));
+    const last6 = dates.slice(-6);
+    if (last6.length >= 2) {
+      const rows = last6.map(d => {
+        const i = irx.find(r=>r.date===d), t = tnx.find(r=>r.date===d), ty = tyx.find(r=>r.date===d);
+        const label = d.slice(5).replace('-','/').replace(/^0/,'');
+        return `["${label}",${round4(i.c)},${round4(t.c)},${round4(ty.c)}]`;
+      });
+      src = src.replace(/const y=\[[\s\S]*?\];(\s*y\.shift\(\);)/, `const y=[${rows.join(',')}];$1`);
+      console.log(`  국채(2y/10y/30y): 최신 ${last6.at(-1)}`);
+      changed++;
+    }
+  }
+
+  // 2. 환율 fx 배열: KRW=X, JPY=X, EURUSD=X
+  const fxSyms = ['KRW=X', 'JPY=X', 'EURUSD=X'];
+  const fxRows = new Map();
+  for (const sym of fxSyms) {
+    try { fxRows.set(sym, await fetchYahoo(sym, '15d')); } catch(e) { fxRows.set(sym, []); }
+    await sleep(300);
+  }
+  const krw = fxRows.get('KRW=X'), jpy = fxRows.get('JPY=X'), eur = fxRows.get('EURUSD=X');
+  if (krw.length && jpy.length && eur.length) {
+    const dates = krw.map(r=>r.date).filter(d => jpy.find(r=>r.date===d) && eur.find(r=>r.date===d));
+    const last5 = dates.slice(-5);
+    if (last5.length >= 2) {
+      const rows = last5.map(d => {
+        const k = krw.find(r=>r.date===d), j = jpy.find(r=>r.date===d), e = eur.find(r=>r.date===d);
+        return `[${round4(k.c)},${round4(j.c)},${round4(e.c)}]`;
+      });
+      src = src.replace(/const fx=\[[\s\S]*?\];/, `const fx=[${rows.join(',')}];`);
+      console.log(`  환율(KRW/JPY/EUR): 최신 ${last5.at(-1)}`);
+      changed++;
+    }
+  }
+
+  // 3. 주식 trends series: KS11(코스피), KQ11(코스닥), DJI, GSPC, IXIC
+  const stockTargets = [
+    { key: 'kospi',  sym: '^KS11',  label: '코스피',   unit: '',  caption: '국내 정규장 종가' },
+    { key: 'kosdaq', sym: '^KQ11',  label: '코스닥',   unit: '',  caption: '국내 정규장 종가' },
+    { key: 'dji',    sym: '^DJI',   label: '다우존스', unit: '',  caption: '미국 정규장 종가' },
+    { key: 'spx',    sym: '^GSPC',  label: 'S&P 500',  unit: '',  caption: '미국 정규장 종가' },
+    { key: 'ixic',   sym: '^IXIC',  label: '나스닥 종합', unit: '', caption: '미국 정규장 종가' },
+  ];
+  for (const { key, sym, label, unit, caption } of stockTargets) {
+    try {
+      const rows = await fetchYahoo(sym, '15d');
+      if (rows.length < 2) { console.log(`  ${key}: 데이터 부족`); continue; }
+      const last10 = rows.slice(-10);
+      const latestDate = last10.at(-1).date;
+      const prevClose = last10.at(-2).c, latestClose = last10.at(-1).c;
+      const change = (latestClose/prevClose-1)*100;
+      const mmddSeries = last10.map(r => {
+        const md = r.date.slice(5).replace('-','/').replace(/^0/,'');
+        return `["${md}",${round4(r.c)}]`;
+      }).join(',');
+      // trends의 해당 key series 교체
+      src = src.replace(
+        new RegExp(`(${key}:\\{group:"[^"]+",label:"[^"]+",unit:"[^"]*",series:\\[)[\\s\\S]*?(\\],caption:)`),
+        `$1${mmddSeries}$2`
+      );
+      // values의 해당 key 교체
+      const valFmt = latestClose >= 1000 ? round4(latestClose).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2}) : round4(latestClose).toFixed(2);
+      const chgStr = change >= 0 ? `+${round4(change).toFixed(2)}%` : `−${Math.abs(round4(change)).toFixed(2)}%`;
+      const mo = latestDate.slice(5,7), dy = latestDate.slice(8,10);
+      const dateStr = `${parseInt(mo)}.${parseInt(dy)}`;
+      src = src.replace(
+        new RegExp(`${key}:index\\([^)]+\\)`),
+        `${key}:index(${round4(latestClose)},${round4(latestClose-prevClose)},"${key==='kospi'||key==='kosdaq'?'kr':'stocks'}","${dateStr}")`
+      );
+      // heroBasis 날짜 교체
+      const isoDate = latestDate;
+      const hh = key==='kospi'||key==='kosdaq' ? 'T15:30:00+09:00' : 'T16:00:00-05:00';
+      const basisLabel = key==='kospi'||key==='kosdaq'
+        ? `${mo}/${dy} 15:30 한국`
+        : `${mo}/${dy} 16:00 미 동부`;
+      src = src.replace(
+        new RegExp(`"${key}":\\["[^"]*","[^"]*"\\]`),
+        `"${key}":["${isoDate}${hh}","${basisLabel}"]`
+      );
+      console.log(`  ${key}: 최신 ${latestDate} (${round4(latestClose)})`);
+      changed++;
+    } catch(e) { console.log(`  ${key}: ✗ ${e.message}`); }
+    await sleep(400);
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(tmFile, src);
+    console.log(`terminal-market.js 저장 (${changed}개 갱신)`);
+  }
+  return changed > 0 ? 1 : 0;
+}
+
 // --- chart-alternatives.json 업데이트 ---
 async function updateChartAlternatives() {
   const altFile = path.join(DATA, 'chart-alternatives.json');
@@ -400,6 +521,7 @@ totalChanged += await updateInventory();
 if (krOnly || doAll) totalChanged += await updateKoreanRates();
 
 if (usOnly || doAll) totalChanged += await updateChartAlternatives();
+if (usOnly || doAll) totalChanged += await updateTerminalData();
 
 if (totalChanged > 0 && !isDry) {
   bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json']);
