@@ -294,14 +294,16 @@ async function updateKoreanRates() {
 // --- app.js 캐시버전 갱신 ---
 function bumpCache(files) {
   if (isDry) return;
-  const appFile = path.join(ROOT, 'app.js');
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  let src = fs.readFileSync(appFile, 'utf8');
-  for (const f of files) {
-    const re = new RegExp(`('data/${f}\\?v=)\\d{8}([a-z]*)'`);
-    src = src.replace(re, (_, p, s) => `${p}${today}${s || 'a'}'`);
+  for (const jsFile of ['app.js', 'market-charts.js', 'morning-inventory.js']) {
+    const filePath = path.join(ROOT, jsFile);
+    if (!fs.existsSync(filePath)) continue;
+    let src = fs.readFileSync(filePath, 'utf8');
+    for (const f of files) {
+      src = src.replace(new RegExp(`('data/${f}\\?v=)\\d{8}([a-z]*)'`), (_, p, s) => `${p}${today}${s || 'a'}'`);
+    }
+    fs.writeFileSync(filePath, src);
   }
-  fs.writeFileSync(appFile, src);
 }
 
 // --- 실행 ---
