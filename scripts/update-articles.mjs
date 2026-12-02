@@ -116,9 +116,13 @@ async function checkNewArticles() {
 // --- 요약 채우기 ---
 async function fillSummaries() {
   const targets = isForce
-    ? articles.filter(a => a.summaryMethod === 'source-required' || a.summaryMethod === 'extractive')
+    ? articles.filter(a =>
+        a.summaryMethod === 'source-required' ||
+        a.summaryMethod === 'extractive' ||
+        (a.summaryMethod === 'public-summary' && /^(모닝효|나잇효)/.test(a.kind) && !a.morningBrief)
+      )
     : articles.filter(a => a.summaryMethod === 'source-required');
-  const label = isForce ? 'source-required + extractive(재처리)' : 'source-required';
+  const label = isForce ? 'source-required + extractive + morningBrief 미생성' : 'source-required';
   console.log(`\n[2] ${label} 글: ${targets.length}개 | 이번 실행: 최대 ${limit}개`);
 
   const batch = targets.slice(0, limit);
