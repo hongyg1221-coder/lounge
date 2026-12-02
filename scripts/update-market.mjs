@@ -365,6 +365,7 @@ async function updateChartAlternatives() {
 function bumpCache(files) {
   if (isDry) return;
   const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  // JSON 캐시 버전: app.js, market-charts.js, morning-inventory.js 내 JSON fetch 경로 갱신
   for (const jsFile of ['app.js', 'market-charts.js', 'morning-inventory.js']) {
     const filePath = path.join(ROOT, jsFile);
     if (!fs.existsSync(filePath)) continue;
@@ -373,6 +374,15 @@ function bumpCache(files) {
       src = src.replace(new RegExp(`(['"]data/${f}\\?v=)[\\d]{8}[a-z0-9]*(['"])`, 'g'), (_, q1, q2) => `${q1}${today}a${q2}`);
     }
     fs.writeFileSync(filePath, src);
+  }
+  // index.html의 JS 로드 버전 갱신 (브라우저가 새 JS 파일을 받도록)
+  const indexPath = path.join(ROOT, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    let html = fs.readFileSync(indexPath, 'utf8');
+    for (const jsFile of ['market-charts.js', 'morning-inventory.js']) {
+      html = html.replace(new RegExp(`(${jsFile}\\?v=)[\\d]{8}[a-z0-9]*`, 'g'), (_, p) => `${p}${today}a`);
+    }
+    fs.writeFileSync(indexPath, html);
   }
 }
 
