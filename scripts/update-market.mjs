@@ -291,6 +291,76 @@ async function updateKoreanRates() {
   return changed;
 }
 
+// --- chart-alternatives.json 업데이트 ---
+async function updateChartAlternatives() {
+  const altFile = path.join(DATA, 'chart-alternatives.json');
+  const alt = JSON.parse(fs.readFileSync(altFile, 'utf8'));
+
+  const dailyTargets = [
+    { key: 'usdkrw', sym: 'KRW=X' },
+    { key: 'usdjpy', sym: 'JPY=X' },
+    { key: 'eurusd', sym: 'EURUSD=X' },
+    { key: 'usdcny', sym: 'CNY=X' },
+    { key: 'wti_spot', sym: 'CL=F' },
+    { key: 'brent_spot', sym: 'BZ=F' },
+    { key: 'dxy', sym: 'DX-Y.NYB' },
+  ];
+  const monthlyTargets = [
+    { key: 'gold', sym: 'GC=F' },
+    { key: 'silver', sym: 'SI=F' },
+    { key: 'copper', sym: 'HG=F' },
+  ];
+
+  let changed = 0;
+  console.log('\n[4] 차트 대안 이력 (chart-alternatives)');
+
+  for (const { key, sym } of dailyTargets) {
+    const item = alt[key];
+    if (!item?.data) continue;
+    const lastDate = item.data.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write(`  ${key.padEnd(12)} ... `);
+    try {
+      const rows = await fetchYahoo(sym, '15d');
+      const newRows = rows.filter(r => r.date > lastDate);
+      if (!newRows.length) { console.log('최신'); continue; }
+      newRows.forEach(r => item.data.push([r.date, round4(r.c)]));
+      console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+      changed++;
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
+  for (const { key, sym } of monthlyTargets) {
+    const item = alt[key];
+    if (!item?.data) continue;
+    const lastDate = item.data.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write(`  ${key.padEnd(12)} (월별) ... `);
+    try {
+      const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1mo&range=6mo`;
+      const res = await fetch(url, { headers: HEADERS });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const result = json?.chart?.result?.[0];
+      const timestamps = result?.timestamp ?? [];
+      const closes = result?.indicators?.quote?.[0]?.close ?? [];
+      const newRows = timestamps
+        .map((ts, i) => ({ date: toDateStr(ts).slice(0, 7) + '-01', c: closes[i] }))
+        .filter(r => r.c != null && r.date > lastDate);
+      if (!newRows.length) { console.log('최신'); continue; }
+      newRows.forEach(r => item.data.push([r.date, round4(r.c)]));
+      console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+      changed++;
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(altFile, JSON.stringify(alt));
+    console.log(`chart-alternatives.json 저장 (${changed}개 갱신)`);
+  }
+  return changed;
+}
+
 // --- app.js 캐시버전 갱신 ---
 function bumpCache(files) {
   if (isDry) return;
@@ -300,7 +370,7 @@ function bumpCache(files) {
     if (!fs.existsSync(filePath)) continue;
     let src = fs.readFileSync(filePath, 'utf8');
     for (const f of files) {
-      src = src.replace(new RegExp(`('data/${f}\\?v=)\\d{8}([a-z]*)'`), (_, p, s) => `${p}${today}${s || 'a'}'`);
+      src = src.replace(new RegExp(`(['"]data/${f}\\?v=)[\\d]{8}[a-z0-9]*(['"])`, 'g'), (_, q1, q2) => `${q1}${today}a${q2}`);
     }
     fs.writeFileSync(filePath, src);
   }
@@ -319,8 +389,10 @@ totalChanged += await updateInventory();
 
 if (krOnly || doAll) totalChanged += await updateKoreanRates();
 
+if (usOnly || doAll) totalChanged += await updateChartAlternatives();
+
 if (totalChanged > 0 && !isDry) {
-  bumpCache(['market-ohlc.json', 'morning-inventory.json']);
+  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json']);
   console.log('\napp.js 캐시버전 갱신 완료');
 }
 

@@ -194,7 +194,7 @@ const native={gold:["gold",null,"세계은행 금 현물 월평균"],silver:["si
 const coins={btc:"bitcoin",eth:"ethereum"};
 let altPromise=null,vixPromise=null,cg=null;
 function alternatives(){
- return altPromise??=(fetch("data/chart-alternatives.json?v=20261201macro44").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{altPromise=null;throw err;}));
+ return altPromise??=(fetch("data/chart-alternatives.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{altPromise=null;throw err;}));
 }
 function vixHistory(){
  return vixPromise??=(fetch("data/vix-history.json?v=20261201vix45").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{vixPromise=null;throw err;}));
