@@ -131,10 +131,11 @@ async function fillSummaries() {
         break; // 로그인 문제면 더 진행해도 소용없음
       }
 
-      if (fetched.isVideo || !fetched.bodyText || fetched.bodyText.length < 50) {
+      // isVideo여도 본문 텍스트가 충분하면 요약 (모닝효/나잇효는 영상+텍스트 혼합)
+      if (!fetched.bodyText || fetched.bodyText.length < 100) {
         const result = videoSummary();
         Object.assign(article, result);
-        console.log('영상/짧은 글 → source-required 유지');
+        console.log('본문 없음/짧음 → source-required 유지');
         continue;
       }
 

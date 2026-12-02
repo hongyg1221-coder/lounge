@@ -121,7 +121,8 @@ function extractFromHtml(html, articleId) {
 
   // HTML 태그에서 텍스트 추출 (fallback)
   // SmartEditor 3 클래스 기반 추출
-  const seTextRegex = /<div[^>]+class="[^"]*se-text-paragraph[^"]*"[^>]*>([\s\S]*?)<\/div>/g;
+  // SmartEditor 2: se-text-paragraph는 <p> 태그에 있음
+  const seTextRegex = /<p[^>]+class="[^"]*se-text-paragraph[^"]*"[^>]*>([\s\S]*?)<\/p>/g;
   const pRegex = /<p[^>]*>([\s\S]*?)<\/p>/g;
   const tagStrip = s => s.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n)).trim();
 
