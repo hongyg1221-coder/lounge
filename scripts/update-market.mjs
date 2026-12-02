@@ -619,6 +619,38 @@ async function updateMarketFlow() {
     await sleep(400);
   }
 
+  // CNN Fear & Greed
+  {
+    const item = flow.fear;
+    const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write('  fear(공포탐욕)    ... ');
+    try {
+      const url = `https://production.dataviz.cnn.io/index/fearandgreed/graphdata/${lastDate}`;
+      const res = await fetch(url, {
+        headers: { ...HEADERS, 'Referer': 'https://edition.cnn.com/markets/fear-and-greed' },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const raw = json.fear_and_greed_historical?.data ?? [];
+      // 타임스탬프(ms) → 날짜 변환, 같은 날 마지막 값 사용
+      const dayMap = new Map();
+      for (const { x, y } of raw) {
+        const d = new Date(x).toISOString().slice(0, 10);
+        dayMap.set(d, Math.round(y));
+      }
+      const newRows = [...dayMap.entries()]
+        .filter(([d]) => d > lastDate)
+        .sort(([a], [b]) => a.localeCompare(b));
+      if (newRows.length) {
+        newRows.forEach(([d, v]) => item.push([d, v]));
+        if (item.length > 60) flow.fear = item.slice(-60);
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1)[0]})`);
+        changed++;
+      } else { console.log('최신'); }
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
   if (!isDry && changed > 0) {
     fs.writeFileSync(flowFile, JSON.stringify(flow));
     console.log(`market-flow.json 저장 (${changed}개 갱신)`);
