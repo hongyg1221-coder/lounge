@@ -309,6 +309,9 @@ async function updateKoreanRates() {
   const inv = JSON.parse(fs.readFileSync(invFile, 'utf8'));
   const assets = inv.assets ?? inv;
 
+  const altFile = path.join(DATA, 'chart-alternatives.json');
+  const alt = JSON.parse(fs.readFileSync(altFile, 'utf8'));
+
   // 최근 10일 범위
   const end = new Date();
   const start = new Date(end); start.setDate(start.getDate() - 14);
@@ -321,6 +324,7 @@ async function updateKoreanRates() {
   ];
 
   let changed = 0;
+  let altChanged = 0;
   console.log('\n[3] 한국 국채 금리 (ECOS API)');
   for (const { idx, itemCode, label } of targets) {
     const item = assets[idx];
@@ -340,7 +344,7 @@ async function updateKoreanRates() {
         .map(r => {
           const y = r.TIME.slice(0,4), m = r.TIME.slice(4,6), d = r.TIME.slice(6,8);
           const mmdd = `${m}/${d}`;
-          return [mmdd, parseFloat(r.DATA_VALUE), new Date(`${y}-${m}-${d}`)];
+          return [mmdd, parseFloat(r.DATA_VALUE), new Date(`${y}-${m}-${d}`), `${y}-${m}-${d}`];
         })
         .filter(([,,d]) => d > lastDate);
 
@@ -349,6 +353,20 @@ async function updateKoreanRates() {
         if (histRows.length > 60) item[6] = histRows.slice(-60);
         console.log(`  ${label}: +${newEntries.length}행 (최신: ${newEntries.at(-1)[0]})`);
         changed++;
+
+        // chart-alternatives.json 함께 갱신
+        const altItem = alt[label];
+        if (altItem?.data) {
+          const altLastDate = altItem.data.at(-1)?.[0] ?? '2000-01-01';
+          const newAltRows = newEntries
+            .map(([, val, , isoDate]) => [isoDate, val])
+            .filter(([isoDate]) => isoDate > altLastDate);
+          if (newAltRows.length) {
+            newAltRows.forEach(r => altItem.data.push(r));
+            console.log(`    chart-alt ${label}: +${newAltRows.length}행`);
+            altChanged++;
+          }
+        }
       } else {
         console.log(`  ${label}: 새 데이터 없음`);
       }
@@ -362,7 +380,11 @@ async function updateKoreanRates() {
     fs.writeFileSync(invFile, JSON.stringify(inv));
     console.log(`morning-inventory.json 저장 (${changed}개 갱신)`);
   }
-  return changed;
+  if (!isDry && altChanged > 0) {
+    fs.writeFileSync(altFile, JSON.stringify(alt));
+    console.log(`chart-alternatives.json kr 금리 저장 (${altChanged}개 갱신)`);
+  }
+  return changed + altChanged;
 }
 
 // --- terminal-market.js 하드코딩 데이터 업데이트 ---
@@ -607,6 +629,240 @@ async function updateChartAlternatives() {
   return changed;
 }
 
+// --- econ-history.json 금리 데이터 갱신 (오버레이 차트용) ---
+async function updateEconHistory() {
+  const econFile = path.join(DATA, 'econ-history.json');
+  const econ = JSON.parse(fs.readFileSync(econFile, 'utf8'));
+  let changed = 0;
+  console.log('\n[4b] econ-history 금리 데이터');
+
+  async function fetchFredCsv(seriesId) {
+    const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}`;
+    const text = await fetch(url, { headers: HEADERS }).then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    });
+    return text.trim().split('\n').slice(1)
+      .map(line => { const [d, v] = line.split(','); return { date: d.trim(), v: parseFloat(v) }; })
+      .filter(r => !isNaN(r.v));
+  }
+
+  const fredCache = new Map();
+  const seriesList = [
+    { key: 'us2y',    series: 'DGS2' },
+    { key: 'us10y',   series: 'DGS10' },
+    { key: 'us30y',   series: 'DGS30' },
+    { key: 'uscurve', series: 'T10Y2Y' },
+  ];
+
+  for (const { key, series } of seriesList) {
+    const item = econ[key];
+    if (!item?.data) { console.log(`  ${key}: 항목 없음`); continue; }
+    const lastDate = item.data.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write(`  ${key.padEnd(12)} ... `);
+    try {
+      if (!fredCache.has(series)) {
+        fredCache.set(series, await fetchFredCsv(series));
+        await sleep(500);
+      }
+      const rows = fredCache.get(series);
+      const newRows = rows.filter(r => r.date > lastDate);
+      if (!newRows.length) { console.log('최신'); continue; }
+      newRows.forEach(r => item.data.push([r.date, r.v]));
+      console.log(`+${newRows.length}행 (최신: ${newRows.at(-1).date})`);
+      changed++;
+    } catch (e) { console.log(`✗ ${e.message}`); }
+  }
+
+  // us_10_30 = DGS30 - DGS10 계산
+  {
+    const item = econ['us_10_30'];
+    if (item?.data && fredCache.has('DGS10') && fredCache.has('DGS30')) {
+      const lastDate = item.data.at(-1)?.[0] ?? '2000-01-01';
+      const dgs10Map = new Map(fredCache.get('DGS10').map(r => [r.date, r.v]));
+      const newRows = fredCache.get('DGS30')
+        .filter(r => r.date > lastDate && dgs10Map.has(r.date))
+        .map(r => [r.date, round4(r.v - dgs10Map.get(r.date))]);
+      if (newRows.length) {
+        newRows.forEach(r => item.data.push(r));
+        process.stdout.write('  us_10_30     ... ');
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1)[0]})`);
+        changed++;
+      }
+    }
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(econFile, JSON.stringify(econ));
+    console.log(`econ-history.json 저장 (${changed}개 갱신)`);
+  }
+  return changed;
+}
+
+// --- fundamentals 자동 갱신 (경제지표 상시판) ---
+async function updateFundamentals() {
+  const invFile = path.join(DATA, 'morning-inventory.json');
+  const inv = JSON.parse(fs.readFileSync(invFile, 'utf8'));
+  if (!inv.fundamentals) return 0;
+  let changed = 0;
+  console.log('\n[2b] 경제지표 상시판 (fundamentals)');
+
+  async function fetchFredCsv(seriesId) {
+    const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}`;
+    const text = await fetch(url, { headers: HEADERS }).then(r => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    });
+    return text.trim().split('\n').slice(1)
+      .map(line => { const [d, v] = line.split(','); return { date: d.trim(), v: parseFloat(v) }; })
+      .filter(r => !isNaN(r.v));
+  }
+
+  const monthsKr = ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'];
+
+  const defs = [
+    { id: 'cpiy',         seriesId: 'CPIAUCSL',              type: 'yoy' },
+    { id: 'corecpiy',     seriesId: 'CPILFESL',              type: 'yoy' },
+    { id: 'corepce',      seriesId: 'PCEPILFE',              type: 'yoy' },
+    { id: 'nfp',          seriesId: 'PAYEMS',                type: 'nfp' },
+    { id: 'unemp',        seriesId: 'UNRATE',                type: 'unemp' },
+    { id: 'claims',       seriesId: 'ICSA',                  type: 'claims' },
+    { id: 'trimmed_pce',  seriesId: 'PCETRIM12M159SFRBDAL', type: 'trimmed' },
+    { id: 'fed_reserves', seriesId: 'WRBWFRBL',              type: 'fed_b' },
+    { id: 'fed_assets',   seriesId: 'WALCL',                 type: 'fed_m' },
+  ];
+
+  for (const def of defs) {
+    process.stdout.write(`  ${def.id.padEnd(14)} ... `);
+    try {
+      const rows = await fetchFredCsv(def.seriesId);
+      if (!rows.length) { console.log('데이터 없음'); continue; }
+      await sleep(500);
+
+      const latest = rows.at(-1);
+      const latestDate = latest.date;
+      const latestVal = latest.v;
+
+      const item = inv.fundamentals?.find(r => r[0] === def.id);
+      if (!item) { console.log('항목 없음'); continue; }
+      const currentPeriod = item[4];
+
+      if (def.type === 'yoy') {
+        const d = new Date(latestDate + 'T00:00:00Z');
+        const targetYear = d.getUTCFullYear() - 1;
+        const targetMon = d.getUTCMonth();
+        // 같은 달 → 다음 달 → 이전 달 순으로 찾기 (FRED 임시 공백 대응)
+        let prevYrRow = null;
+        for (const delta of [0, 1, -1]) {
+          const mon = targetMon + delta;
+          if (mon < 0 || mon > 11) continue;
+          prevYrRow = rows.find(r => {
+            const rd = new Date(r.date + 'T00:00:00Z');
+            return rd.getUTCFullYear() === targetYear && rd.getUTCMonth() === mon;
+          });
+          if (prevYrRow) break;
+        }
+        if (!prevYrRow) { console.log('전년 데이터 없음'); continue; }
+        const pct = round4((latestVal / prevYrRow.v - 1) * 100);
+        const yr = d.getUTCFullYear();
+        const mon = monthsKr[d.getUTCMonth()];
+        const periodStr = `${yr}년 ${mon} · 전년 대비`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        const xs = [], ys = [];
+        for (let i = 2; i >= 0; i--) {
+          const pd = new Date(d); pd.setUTCMonth(pd.getUTCMonth() - i);
+          const pStr = pd.toISOString().slice(0, 7);
+          const pRow = rows.filter(r => r.date.startsWith(pStr)).at(-1);
+          let pyRow = null;
+          for (const delta of [0, 1, -1]) {
+            const mon = pd.getUTCMonth() + delta;
+            if (mon < 0 || mon > 11) continue;
+            pyRow = rows.find(r => {
+              const rd = new Date(r.date + 'T00:00:00Z');
+              return rd.getUTCFullYear() === pd.getUTCFullYear()-1 && rd.getUTCMonth() === mon;
+            });
+            if (pyRow) break;
+          }
+          if (pRow && pyRow) {
+            xs.push(monthsKr[pd.getUTCMonth()]);
+            ys.push(round4((pRow.v / pyRow.v - 1) * 100));
+          }
+        }
+        item[3] = pct.toFixed(1) + '%';
+        item[4] = periodStr;
+        item[5] = xs; item[6] = ys;
+        console.log(`갱신 → ${item[3]} (${periodStr})`);
+        changed++;
+
+      } else if (def.type === 'nfp') {
+        const prev = rows.at(-2);
+        if (!prev) { console.log('이전 데이터 없음'); continue; }
+        const diff = Math.round(latestVal - prev.v); // 천 명
+        const d = new Date(latestDate + 'T00:00:00Z');
+        const periodStr = `${d.getUTCFullYear()}년 ${monthsKr[d.getUTCMonth()]} · 전월 대비`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = (diff >= 0 ? '+' : '−') + (Math.abs(diff) / 10).toFixed(1) + '만 명';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]}`);
+        changed++;
+
+      } else if (def.type === 'unemp') {
+        const d = new Date(latestDate + 'T00:00:00Z');
+        const periodStr = `${d.getUTCFullYear()}년 ${monthsKr[d.getUTCMonth()]} · 계절조정`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = latestVal.toFixed(1) + '%';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]}`);
+        changed++;
+
+      } else if (def.type === 'claims') {
+        const d = new Date(latestDate + 'T00:00:00Z');
+        const periodStr = `${d.getUTCMonth() + 1}.${String(d.getUTCDate()).padStart(2,'0')} 종료 주 · 계절조정`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = (latestVal / 10000).toFixed(1) + '만 건';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]} (${periodStr})`);
+        changed++;
+
+      } else if (def.type === 'trimmed') {
+        const periodStr = `${latestDate} · 12개월 상승률`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = latestVal.toFixed(1) + '%';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]}`);
+        changed++;
+
+      } else if (def.type === 'fed_b') {
+        // Billions USD → 조 달러 (1조 = 1000 Billion)
+        const tri = round4(latestVal / 1000);
+        const periodStr = `${latestDate} · 수요일 잔액`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = tri + '조 달러';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]}`);
+        changed++;
+
+      } else if (def.type === 'fed_m') {
+        // Millions USD → 조 달러 (1조 = 1,000,000 Million)
+        const tri = round4(latestVal / 1000000);
+        const periodStr = `${latestDate} · 수요일 잔액`;
+        if (currentPeriod === periodStr) { console.log('최신'); continue; }
+        item[3] = tri + '조 달러';
+        item[4] = periodStr;
+        console.log(`갱신 → ${item[3]}`);
+        changed++;
+      }
+
+    } catch (e) { console.log(`✗ ${e.message}`); }
+  }
+
+  if (!isDry && changed > 0) {
+    fs.writeFileSync(invFile, JSON.stringify(inv));
+    console.log(`  fundamentals 저장 (${changed}개 갱신)`);
+  }
+  return changed;
+}
+
 // --- market-flow.json 업데이트 (시장 흐름 이어보기) ---
 async function updateMarketFlow() {
   const flowFile = path.join(DATA, 'market-flow.json');
@@ -767,15 +1023,17 @@ totalChanged += await updateOhlc();
 
 console.log('\n[2] 지표 스냅샷 (morning-inventory)');
 totalChanged += await updateInventory();
+if (usOnly || doAll) totalChanged += await updateFundamentals();
 
 if (krOnly || doAll) totalChanged += await updateKoreanRates();
 
 if (usOnly || doAll) totalChanged += await updateChartAlternatives();
+if (usOnly || doAll) totalChanged += await updateEconHistory();
 if (usOnly || doAll) totalChanged += await updateTerminalData();
 if (usOnly || doAll) totalChanged += await updateMarketFlow();
 
 if (totalChanged > 0 && !isDry) {
-  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json', 'market-flow.json', 'vix-history.json']);
+  bumpCache(['market-ohlc.json', 'morning-inventory.json', 'chart-alternatives.json', 'market-flow.json', 'vix-history.json', 'econ-history.json']);
   console.log('\napp.js 캐시버전 갱신 완료');
 }
 
