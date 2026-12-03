@@ -69,6 +69,22 @@ function classifyKind(title, category) {
   return '기타';
 }
 
+// --- 쿠키 유효성 검증 ---
+async function validateCookies() {
+  const testArticle = articles.find(a => a.summaryMethod !== 'source-required');
+  if (!testArticle) return true;
+  try {
+    const result = await fetchArticleContent(testArticle.id);
+    if (result.bodyStatus === '로그인 필요') {
+      console.log('⚠ 쿠키 갱신 필요 — 로그인 세션 만료');
+      return false;
+    }
+    return true;
+  } catch {
+    return true; // 네트워크 오류는 쿠키 문제와 구분
+  }
+}
+
 // --- 새 글 추가 (daily 모드) ---
 async function checkNewArticles() {
   console.log('\n[1] 네이버 채널에서 최신 글 목록 확인...');
@@ -213,6 +229,11 @@ if (!process.env.NAVER_COOKIES) {
 }
 
 if (!isBatch) {
+  const cookiesOk = await validateCookies();
+  if (!cookiesOk) {
+    console.log('\n완료: 추가=0 요약갱신=0 실패=1');
+    process.exit(1);
+  }
   await checkNewArticles();
 }
 

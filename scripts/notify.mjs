@@ -55,7 +55,9 @@ for (const raw of allLines) {
   }
 
   // 쿠키/세션 오류
-  if (/만료|expired|쿠키 갱신|session/i.test(line)) {
+  if (/쿠키 갱신 필요/.test(line)) {
+    fail.push(`❌ 🔑 네이버 쿠키 만료 — GitHub Secrets에서 NAVER_COOKIES를 갱신해 주세요`);
+  } else if (/만료|expired|session/i.test(line)) {
     fail.push(`❌ ${line.slice(0, 80)}`);
   }
 }
