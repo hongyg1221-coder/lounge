@@ -949,6 +949,26 @@ async function updateMarketFlow() {
     await sleep(400);
   }
 
+// 신용스프레드 (ICE BofA IG OAS, FRED BAMLC0A0CM — 월별)
+  {
+    const item = flow.credit;
+    const lastDate = item?.at(-1)?.[0] ?? '2000-01-01';
+    process.stdout.write('  credit(신용스프레드) ... ');
+    try {
+      const csvText = await fetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLC0A0CM', { headers: HEADERS }).then(r => r.text());
+      const newRows = csvText.trim().split('\n').slice(1).filter(Boolean)
+        .map(line => { const [d, v] = line.split(','); return [d.trim(), parseFloat(v)]; })
+        .filter(([d, v]) => !isNaN(v) && d > lastDate);
+      if (newRows.length) {
+        newRows.forEach(([d, v]) => item.push([d, v]));
+        if (item.length > 36) flow.credit = item.slice(-36);
+        console.log(`+${newRows.length}행 (최신: ${newRows.at(-1)[0]})`);
+        changed++;
+      } else { console.log('최신'); }
+    } catch (e) { console.log(`✗ ${e.message}`); }
+    await sleep(400);
+  }
+
   // CNN Fear & Greed
   {
     const item = flow.fear;
