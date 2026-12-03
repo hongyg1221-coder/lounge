@@ -83,7 +83,7 @@ function settings(kind,changed=null){
  if(!isEcon){wrap.append(options(changed?"관측 간격":"봉 간격",[["1D",changed?"일간":"일봉"],["1W",changed?"주간":"주봉"],["1M",changed?"월간":"월봉"]],prefs.interval,k=>{prefs.interval=k;changed?.({period:prefs[kind],interval:prefs.interval});}));if(!changed)wrap.append(maButtons("상세 차트 기본값",{selected:prefs.ma,onChange:k=>{prefs.ma=k;}}).node);}
  return wrap;
 }
-function history(){return payload||(payload=fetch("data/econ-history.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{payload=null;throw e;}));}
+function history(){return payload||(payload=fetch("data/econ-history.json?v=20261203a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{payload=null;throw e;}));}
 function init(){
  dialog=el("dialog","","market-chart-dialog");dialog.setAttribute("aria-labelledby","marketChartTitle");
  dialog.addEventListener("close",()=>{seq++;dialog.replaceChildren();launch?.focus({preventScroll:true});});
@@ -194,10 +194,10 @@ const native={gold:["gold",null,"세계은행 금 현물 월평균"],silver:["si
 const coins={btc:"bitcoin",eth:"ethereum"};
 let altPromise=null,vixPromise=null,cg=null;
 function alternatives(){
- return altPromise??=(fetch("data/chart-alternatives.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{altPromise=null;throw err;}));
+ return altPromise??=(fetch("data/chart-alternatives.json?v=20261203a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{altPromise=null;throw err;}));
 }
 function vixHistory(){
- return vixPromise??=(fetch("data/vix-history.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{vixPromise=null;throw err;}));
+ return vixPromise??=(fetch("data/vix-history.json?v=20261203a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(err=>{vixPromise=null;throw err;}));
 }
 function showAlternative(id,controls,out,foot){
  const metal=["gold","silver","copper"].includes(id),coin=coins[id],official=issuer[id],alt=native[id],kr=id==="kr3y"||id==="kr10y";
@@ -210,7 +210,7 @@ function showAlternative(id,controls,out,foot){
  }
  if(official){
   const periodBlock=el("section","","market-period-block");out.before(periodBlock);
-  fetch("data/morning-inventory.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).then(payload=>{
+  fetch("data/morning-inventory.json?v=20261203a").then(r=>{if(!r.ok)throw Error();return r.json();}).then(payload=>{
    if(!periodBlock.isConnected)return;const snap=payload.snapshots?.[id];if(!snap)throw Error();
    periodBlock.append(el("p","모닝효 기준 11.30 기간별 등락 · 가격 시계열 아님","morning-meta"),periodBars(snap.move,official[0],true));
    const list=el("ul","","market-period-values");for(const [i,t] of ["1D","1W","MTD","3M","YTD"].entries())list.append(el("li",t+" "+snap.move[i]));periodBlock.append(list);
@@ -246,7 +246,7 @@ function showAlternative(id,controls,out,foot){
  paint();return true;
 }
 function candleHistory(){
- return ohlcPayload??=(fetch("data/market-ohlc.json?v=20261202a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{ohlcPayload=null;throw e;}));
+ return ohlcPayload??=(fetch("data/market-ohlc.json?v=20261203a").then(r=>{if(!r.ok)throw Error();return r.json();}).catch(e=>{ohlcPayload=null;throw e;}));
 }
 function nativeCandles(meta,name){
  const box=el("div","","native-candle-chart"),rows=meta.rows.filter(([d,o,h,l,c])=>/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(d)&&[o,h,l,c].every(Number.isFinite)&&h>=Math.max(o,l,c)&&l<=Math.min(o,c)).slice(-120);
