@@ -128,8 +128,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-            -d chat_id="${TELEGRAM_CHAT_ID}" \
-            -d text="⚠️ 라운지 자동 업데이트 실패%0A%0A네이버 쿠키가 만료됐을 수 있습니다.%0AF12 → Network → cookie 복사 후 갱신해주세요."
+            -H "Content-Type: application/json" \
+            -d "{\"chat_id\":\"${TELEGRAM_CHAT_ID}\",\"text\":\"[lounge] update failed - naver cookie may have expired. please refresh cookie.\"}"
 
       - name: 변경사항 커밋 및 푸시
         run: |
