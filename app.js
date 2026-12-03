@@ -64,7 +64,7 @@ function render(){
   const stockMatch=!$('stock').value||d.stocks.includes($('stock').value)||(cited&&answer.stocks?.includes($('stock').value));
   return themeMatch&&stockMatch&&(!$('year').value||d.date.startsWith($('year').value))&&(answer?topicMatches(d):terms.every(t=>searchText.get(d.id).includes(t)));
  });
- rows.sort((a,b)=>($('sort').value==='old'?1:-1)*a.publishedAt.localeCompare(b.publishedAt));
+ const normPub=s=>{const m=s&&s.match(/^(\d{4})[.\-](\d{2})[.\-](\d{2})[. ]*(\d{2}:\d{2})?/);return m?`${m[1]}-${m[2]}-${m[3]} ${m[4]||'00:00'}`:'0000-00-00 00:00';};rows.sort((a,b)=>($('sort').value==='old'?1:-1)*normPub(a.publishedAt).localeCompare(normPub(b.publishedAt)));
  renderAnswer(answer,rows);$('topicFeature').hidden=terms.length>0||!!$('stock').value;
  $('resultCount').innerHTML=`${esc(theme)} <strong>${rows.length.toLocaleString()}</strong>개${terms.length?' · “'+esc($('query').value.trim())+'”':''}`;
  for(const [id,m] of [['listTab','list'],['timeTab','time']]){$(id).classList.toggle('active',mode===m);$(id).setAttribute('aria-pressed',mode===m)}

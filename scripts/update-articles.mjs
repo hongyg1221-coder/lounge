@@ -94,7 +94,11 @@ async function checkNewArticles() {
       id,
       title,
       date: dateStr,
-      publishedAt: shownDate ? shownDate.replace('T', ' ').slice(0, 16) : dateStr,
+      publishedAt: (d => {
+        const m = d && d.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
+        if (!m) return dateStr;
+        return m[4] ? `${m[1]}.${m[2]}.${m[3]}. ${m[4]}:${m[5]}` : dateStr;
+      })(shownDate),
       kind,
       authors,
       url: `https://contents.premium.naver.com/hsacademy/hsacademy1/contents/${id}`,
